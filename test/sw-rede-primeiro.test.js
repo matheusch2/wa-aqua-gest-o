@@ -466,10 +466,27 @@ test("Chromium: atualização troca o cache e preserva os formatadores globais o
         return {
           ultimo: _consumoUltimoDia(racoes),
           acumulado: _consumoAcumuladoCicloAte(racoes, "2026-11-28"),
-          periodo: _consumoEntreBiometrias({racoes,dataPovoamento:"2026-11-01"}, "2026-11-27", "2026-11-28").rsem
+          periodo: _consumoEntreBiometrias({racoes,dataPovoamento:"2026-11-01"}, "2026-11-27", "2026-11-28").rsem,
+          proximo: _proximoDiaRacao({racoes:[{data:"2026-11-28",racao:1}]}),
+          // _racaoPorSemana e _simFutRacaoPorDia NÃO são autossuficientes:
+          // chamam calcularDiasCultivo e _parseDataLocal, que seguem no
+          // script.js. Carregado sozinho, o módulo levanta ReferenceError —
+          // e isso é contrato, não defeito: no app o script principal já
+          // carregou quando alguém chama. Se o calendário virar módulo, estes
+          // dois casos passam a devolver número e avisam que mudou.
+          semana: (() => { try { _racaoPorSemana({dataPovoamento:"2026-11-22",racoes:[{data:"2026-11-28",racao:6}]}); return "carregou sozinho"; }
+                           catch (e) { return String(e.message); } })(),
+          porDia: (() => { try { _simFutRacaoPorDia({racoes:[{data:"2026-11-28",racao:4}]}); return "carregou sozinho"; }
+                           catch (e) { return String(e.message); } })(),
         };
       });
-      assert.deepEqual(consumo,{ultimo:{data:"2026-11-28",total:7},acumulado:7,periodo:7});
+      assert.deepEqual({ultimo:consumo.ultimo,acumulado:consumo.acumulado,periodo:consumo.periodo},
+        {ultimo:{data:"2026-11-28",total:7},acumulado:7,periodo:7});
+      assert.equal(consumo.proximo,"2026-11-29","próximo dia usa _maAddDias de datas-locais");
+      assert.match(consumo.semana, /calcularDiasCultivo is not defined/,
+        "o semanal depende do calendário que ainda mora no script.js");
+      assert.match(consumo.porDia, /_parseDataLocal is not defined/,
+        "o por-período também depende do calendário do script.js");
       const taxa = await p.evaluate(async () => {
         const doc = new DOMParser().parseFromString(await (await fetch("/app/index.html")).text(),"text/html");
         const src = Array.from(doc.querySelectorAll("script[src]"), e=>e.getAttribute("src"));

@@ -144,8 +144,8 @@ Não foi encontrada outra implementação dessa curva no aplicativo. A interpola
 | Medida e consumidor | Origem e recorte |
 |---|---|
 | Última oferta diária / biomassa | `_consumoUltimoDia` soma as linhas positivas do último dia positivo na lista fornecida. `_racoesDoDia` seleciona as linhas de uma data para edição; `_calcTotalRacao` apenas apresenta a soma dos campos no formulário. |
-| Semana de cultivo | `_racaoPorSemana` agrupa os registros do viveiro em semanas de sete dias a partir do povoamento, inclusive, usando `calcularDiasCultivo`. Fica no principal com essa dependência de calendário. |
-| Média por dia de oferta | `_simFutRacaoPorDia` usa sete dias corridos até o último registro do viveiro e divide a soma pelos dias distintos com oferta positiva. Não é média por lançamento nem média por sete dias. |
+| Semana de cultivo | `_racaoPorSemana` agrupa os registros do viveiro em semanas de sete dias a partir do povoamento, inclusive, usando `calcularDiasCultivo`. **Passou para o módulo** carregando essa dependência de calendário — ver a observação sobre autossuficiência abaixo. |
+| Média por dia de oferta | `_simFutRacaoPorDia` usa sete dias corridos até o último registro do viveiro e divide a soma pelos dias distintos com oferta positiva. Não é média por lançamento nem média por sete dias. **Também passou para o módulo**, com a mesma ressalva: depende de `_parseDataLocal`. |
 | Acumulado no ciclo encerrado | `_seriesCiclo` ordena as rações do ciclo e fornece essa lista a `_consumoAcumuladoCicloAte` para cada biometria e ponto da série de FCA. Corte pela data integral inclusiva, em kg, sem arredondar na soma. A série continua responsável por formatar os resultados. |
 | Consumo entre biometrias | `_semanaRender` passa um único viveiro a `_consumoEntreBiometrias`. Começa no povoamento, acumula até a primeira biometria inclusive e soma as linhas posteriores até o dia da segunda inclusive. A ordem, duplicatas e linhas zero são preservadas para `_semanaCobertura` e custo. Uma soma parcial não comprova cobertura. |
 | Total do viveiro e encerramento | `abrirViveiro`, `renderizarHistoricoRacao` e `salvarEncerramentoCiclo` repetem a soma direta; a simulação de despesca usa conversão numérica. Indicadores de custo (`_racaoDerivada`, `_racaoLancamentosAtivo`) também usam preço/tipo e podem converter kg em gramas; não são somadores equivalentes. |
@@ -153,3 +153,37 @@ Não foi encontrada outra implementação dessa curva no aplicativo. A interpola
 Os dois novos auxiliares ficam em `app/js/consumo-racao.js`. São síncronos, sem DOM, estado global ou consulta ao banco. A lista do relatório já é de um único ciclo; o auxiliar não tenta separar uma lista que misture titulares, viveiros ou ciclos. Entre biometrias, a comparação com o fim usa os primeiros dez caracteres da data; no acumulado do relatório usa a data integral. A soma do relatório não força Number; a do período converte. Não unificar sem revisar os contratos de entrada. As diferenças no FCA continuam registradas no [mapa do núcleo](fase-3-4.md#comparações-a-preservar).
 
 **Próxima extração: biomassa.** `_calcularBiomassa(populacao, consumoKg, pesoG)` depende apenas da taxa global `_obterTaxa(pesoG)` e de `Math.round`. Recebe animais, kg de ração diária e g/animal. Retorna null sem taxa ou consumo positivo; com dados válidos devolve biomassa em kg, quantidade de animais arredondada e sobrevivência percentual calculada antes desse arredondamento. O divisor população não é validado pela função. Caracterizar população zero, limites da taxa, quantidade fracionária, sobrevivência acima de 100% e ausência de oferta antes de mover. Os cinco pontos de chamada ficam em `_resumoFazenda`, `abrirViveiro` (dois), `verCurvaCrescimento` e `_simularDadosViveiro`; eles selecionam biometria e histórico, inclusive o recorte retrospectivo. Manter essa seleção e as correções por despesca nos chamadores. Carregar a taxa antes da biomassa e testar ambos após atualização offline.
+
+#### O que mais entrou no módulo, e o que ele ainda não resolve
+
+Além dos dois auxiliares acima, passaram para `app/js/consumo-racao.js`:
+`_racaoPorSemana`, `_simFutRacaoPorDia`, `_ultimaRacaoData` e
+`_proximoDiaRacao`. Os corpos foram movidos linha por linha; nenhuma fórmula
+mudou.
+
+**O módulo ainda não é autossuficiente.** Duas das sete funções dependem de
+globais que seguem no `app/script.js`:
+
+- `_racaoPorSemana` → `calcularDiasCultivo`
+- `_simFutRacaoPorDia` → `_parseDataLocal`
+
+No app isso não aparece: o script principal já carregou quando alguém chama.
+Carregado sozinho, o módulo levanta `ReferenceError`. O ensaio em Chromium
+**afirma exatamente esse erro**, de propósito — se um dia o calendário virar
+módulo, os dois casos falham e avisam que a dependência mudou.
+
+Fora da extração, por dependerem de `viveiros` global ou de tela:
+`_racoesDoDia` (índice no array global), `_racaoLancamentosAtivo` (usa
+`_precoKgRacao`), `_calcTotalRacao` e `_atualizarChipUltimoRacao`.
+
+#### Três bases de biomassa convivem, e não são erro
+
+| origem | fórmula | onde |
+|---|---|---|
+| inferida do consumo | `consumoKg / (taxa/100)` | `_calcularBiomassa` |
+| em pé, por população | `restante * gramatura / 1000` | `_seriesCiclo` |
+| por cenário de sobrevivência | `sobreviventes * peso / 1000` | `_semanaCenario`, simulação |
+
+A primeira estima a partir do que o animal comeu; as outras partem de quantos
+animais se supõe que existem. Nenhuma foi alterada nesta fase.
+
