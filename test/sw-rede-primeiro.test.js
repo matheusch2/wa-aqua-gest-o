@@ -54,6 +54,7 @@ function servidor(atualizacaoNumerica = false) {
       return res.end(fs.readFileSync(path.join(RAIZ, "sw.js"), "utf8")
         .replace(/const CACHE = "[^"]+";/, 'const CACHE = "waaqua-anterior-teste";'));
     }
+    if (atualizacaoNumerica && versao === "1" && url.pathname === "/app/js/datas-locais.js") { res.writeHead(404); return res.end(); }
     if (atualizacaoNumerica && versao === "1" && url.pathname === "/app/js/numeros-br.js") {
       res.writeHead(200, {"Content-Type":"application/javascript","Cache-Control":"max-age=600"});
       return res.end("/* versão anterior, sem os três formatadores */");
@@ -443,5 +444,16 @@ test("Chromium: atualização troca o cache e preserva os formatadores globais o
         return btn.value;
       });
       assert.equal(result, "1.234,50|1,25|--");
+      const datas = await p.evaluate(async () => {
+        const html = new DOMParser().parseFromString(await (await fetch("/app/index.html")).text(), "text/html");
+        const scripts = Array.from(html.querySelectorAll("script[src]"), el => el.getAttribute("src"));
+        const mod = scripts.findIndex(src => src.startsWith("js/datas-locais.js?"));
+        if (mod < 0 || scripts.findIndex(src => src.startsWith("script.js?")) <= mod) throw Error("ordem de datas incorreta");
+        const el = document.createElement("script");
+        const pronto = new Promise((ok,erro) => { el.onload = ok; el.onerror = erro; });
+        el.src = "/app/" + scripts[mod]; document.head.append(el); await pronto;
+        return [formatarData(_maAddDias("2024-02-28", 1)), _maYmd(_maParse("2027-01-01"))];
+      });
+      assert.deepEqual(datas, ["29/02/2024", "2027-01-01"]);
     } finally { if (navegador) await navegador.close(); await s.fechar(); }
   });

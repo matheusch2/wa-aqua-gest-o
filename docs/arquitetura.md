@@ -113,3 +113,18 @@ Não importar o arquivo como ES module. Os formatadores têm contratos distintos
 para null, respectivamente lançam TypeError, exibem “0” ou exibem “--”.
 O teste de caracterização fixa esses contratos; o teste em Chromium substitui
 o worker anterior e verifica o carregamento da versão nova sem rede.
+
+### Datas do produtor (fase 3.2)
+
+Ordem dos scripts clássicos: `numeros-br.js`, `datas-locais.js`, `script.js`.
+O módulo de datas expõe quatro nomes em globalThis. `formatarData` só reorganiza
+o texto; não valida o calendário. `_maParse` cria uma data à meia-noite local
+e preserva a normalização de JavaScript; `_maYmd` lê componentes locais;
+`_maAddDias` combina ambos com setDate. Não trocar por parsing ISO em UTC.
+
+Relatórios de ciclo, biometrias e despesca usam a apresentação; períodos de
+rateio e manejo usam a soma de dias. Vencimento comercial (_parseVenc),
+carência, contagem de dias de cultivo e fórmulas continuam no script principal.
+O teste de caracterização roda em processos separados nos fusos UTC e
+America/Fortaleza. O teste em Chromium carrega o módulo novo após a troca
+de worker e sem rede.
