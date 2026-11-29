@@ -37,3 +37,21 @@ function parseMoedaBR(str) {
   return n === null ? 0 : n;
 }
 
+function formatarNumeroBR(valor, casas = 0) {
+  return valor.toLocaleString("pt-BR", {
+    minimumFractionDigits: casas,
+    maximumFractionDigits: casas,
+  });
+}
+
+function fmtG(v) {
+  return Number(v).toLocaleString("pt-BR", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+}
+
+// Mostra o tamanho (ha) no padrão brasileiro: 2,5 em vez de 2.5. Como agora
+// guardamos numero, sem isto a tela exibiria ponto.
+function _fmtHa(v) {
+  const n = Number(v);
+  if (v === null || v === undefined || v === "" || !Number.isFinite(n)) return "--";
+  return n.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
+}

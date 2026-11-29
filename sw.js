@@ -29,7 +29,7 @@
 // (O comentario antigo mandava copiar a versao do script.js. Nao serve: tem
 // publicacao que mexe so no CSS e nao bumpa o script.js, e ai o cache ficaria
 // parado. A data da publicacao, com uma letra pra desempatar, basta.)
-const CACHE = "waaqua-20261129-seguranca";
+const CACHE = "waaqua-20261129-formatadores";
 
 // Guardados já na instalação, para a primeira abertura sem internet funcionar.
 // Sem "?v=" de propósito: a busca de reserva ignora a query (ver ignoreSearch).
@@ -106,7 +106,7 @@ self.addEventListener("install", (evento) => {
       // Um a um, e não addAll: o addAll desiste de TUDO se um único arquivo
       // falhar, e aí a instalação inteira ia por água abaixo por causa de um
       // ícone que não baixou.
-      .then((c) => Promise.allSettled(ESSENCIAIS.map((u) => c.add(u))))
+      .then((c) => Promise.allSettled(ESSENCIAIS.map((u) => c.add(/\.(?:html|js)$/.test(u) ? new Request(u, {cache: "reload"}) : u))))
       .then(() => self.skipWaiting())
   );
 });

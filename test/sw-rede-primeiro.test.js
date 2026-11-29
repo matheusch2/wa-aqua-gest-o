@@ -35,7 +35,7 @@ const PAGINA = (versao) =>
 
 // Servidor com os cabeçalhos do GitHub Pages. `publicar` troca o conteúdo da
 // página sem reiniciar nada, que é o que uma publicação faz na vida real.
-function servidor() {
+function servidor(atualizacaoNumerica = false) {
   let versao = "1";
   let publicando = false;   // a janela de segundos em que o Pages devolve 404
   const batidas = {};       // quantas vezes o SERVIDOR foi mesmo incomodado
@@ -49,6 +49,16 @@ function servidor() {
        passaria mesmo com o service worker indo à rede primeiro — foi o que
        aconteceu na primeira versão desta prova. Com no-store, a ÚNICA coisa
        capaz de poupar a ida é o Cache Storage do próprio service worker. */
+    if (atualizacaoNumerica && versao === "1" && url.pathname === "/sw.js") {
+      res.writeHead(200, {"Content-Type":"application/javascript","Cache-Control":"no-cache"});
+      return res.end(fs.readFileSync(path.join(RAIZ, "sw.js"), "utf8")
+        .replace(/const CACHE = "[^"]+";/, 'const CACHE = "waaqua-anterior-teste";'));
+    }
+    if (atualizacaoNumerica && versao === "1" && url.pathname === "/app/js/numeros-br.js") {
+      res.writeHead(200, {"Content-Type":"application/javascript","Cache-Control":"max-age=600"});
+      return res.end("/* versão anterior, sem os três formatadores */");
+    }
+
     if (url.pathname === "/teste-arte.webp") {
       res.writeHead(200, { "Content-Type": "image/webp", "Cache-Control": "no-store" });
       // 1x1 webp valido
@@ -390,3 +400,44 @@ test("pwa: toda porta de entrada declara o manifesto e cabe no escopo", () => {
   assert.ok(manifesto.start_url.startsWith(manifesto.scope),
     `start_url "${manifesto.start_url}" fora do scope "${manifesto.scope}"`);
 });
+
+test("Chromium: atualização troca o cache e preserva os formatadores globais offline",
+  {skip: chromium ? false : "playwright não instalado", timeout: 90000}, async () => {
+    const s = servidor(true);
+    const porta = await s.ouvir();
+    let navegador;
+    try {
+      navegador = await chromium.launch({executablePath: process.env.CHROMIUM_PATH || undefined, args:["--no-sandbox"]});
+      const ctx = await navegador.newContext();
+      const p = await comPorteiro(porta, ctx);
+      assert.ok((await p.evaluate(() => caches.keys())).includes("waaqua-anterior-teste"));
+      s.publicar("2");
+      await p.evaluate(async () => {
+        const reg = await navigator.serviceWorker.ready;
+        const mudou = new Promise(ok => navigator.serviceWorker.addEventListener("controllerchange", ok, {once:true}));
+        await reg.update();
+        await mudou;
+      });
+      assert.ok(!(await p.evaluate(() => caches.keys())).includes("waaqua-anterior-teste"));
+      // Nova navegação, sem contexto JS anterior; a página de teste foi guardada pelo novo worker.
+      await p.goto("http://127.0.0.1:" + porta + "/teste-sw.html");
+      await p.evaluate(async () => { if (!await caches.match("/teste-sw.html")) await fetch("/teste-sw.html"); });
+      await ctx.setOffline(true);
+      await p.reload();
+      const result = await p.evaluate(async () => {
+        const html = new DOMParser().parseFromString(await (await fetch("/app/index.html")).text(), "text/html");
+        const scripts = Array.from(html.querySelectorAll("script[src]"), el => el.getAttribute("src"));
+        const n = scripts.findIndex(src => src.startsWith("js/numeros-br.js?"));
+        const principal = scripts.findIndex(src => src.startsWith("script.js?"));
+        if (n < 0 || principal <= n) throw Error("ordem dos scripts incorreta");
+        const el = document.createElement("script");
+        const carregou = new Promise((ok, erro) => {el.onload=ok; el.onerror=erro;});
+        el.src = "/app/" + scripts[n]; document.head.append(el); await carregou;
+        const btn=document.createElement("button");
+        btn.setAttribute("onclick", "this.value = [formatarNumeroBR(1234.5,2),fmtG(1.25),_fmtHa(null)].join('|')");
+        btn.click();
+        return btn.value;
+      });
+      assert.equal(result, "1.234,50|1,25|--");
+    } finally { if (navegador) await navegador.close(); await s.fechar(); }
+  });

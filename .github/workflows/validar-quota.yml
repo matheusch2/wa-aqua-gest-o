@@ -1,5 +1,7 @@
 name: Segurança da quota (isolado)
 on:
+  pull_request:
+    branches: [refatoracao/estrutura-20261126]
   push:
     branches: [refatoracao/estrutura-20261126]
 permissions:
