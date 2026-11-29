@@ -72,7 +72,7 @@ vm.createContext(sandbox);
 // Funcoes puras que queremos expor para os testes. O epilogo roda no MESMO
 // escopo do script, entao enxerga tanto "function" quanto "const".
 const NOMES = [
-  "_obterTaxa", "_calcularBiomassa",
+  "_obterTaxa", "_calcularBiomassa", "_consumoUltimoDia",
   "parseDecimalBR", "parseMoedaBR", "_numeroMoedaBR",
   "_tamanhoHa", "_fmtHa", "formatarNumeroBR", "fmtG",
   "formatarData", "_maParse", "_maYmd", "_maAddDias",
@@ -91,6 +91,7 @@ const epilogo = "\n;globalThis.__TESTE__ = {" +
 
 vm.runInContext(fs.readFileSync(path.join(__dirname,"../../app/js/numeros-br.js"),"utf8"), sandbox);
 vm.runInContext(fs.readFileSync(path.join(__dirname,"../../app/js/datas-locais.js"),"utf8"), sandbox);
+vm.runInContext(fs.readFileSync(path.join(__dirname,"../../app/js/consumo-racao.js"),"utf8"), sandbox);
 vm.runInContext(src + epilogo, sandbox, { filename: "app/script.js" });
 
 module.exports = sandbox.__TESTE__;
