@@ -132,3 +132,9 @@ de worker e sem rede.
 ### Consumo de ração (fase 3.3)
 
 O script clássico app/js/consumo-racao.js expõe _consumoUltimoDia antes de app/script.js e integra o precache. Consulte o [mapa do núcleo zootécnico](fase-3-4.md) para as próximas extrações.
+
+### Taxa de arraçoamento (Fase 3.4.1)
+
+`app/js/taxa-arracoamento.js` mantém a curva WA Aqua de 1 a 30 g junto da interpolação. A tabela é interna; a função clássica global `_obterTaxa(peso)` recebe gramas e devolve um percentual da biomassa por dia (ou null). Abaixo de 1 g não estima; a partir de 30 g retorna 1,45%. Não arredonda. O único consumidor direto em produção é `_calcularBiomassa`, que converte o percentual dividindo por 100. Os usos indiretos são `_resumoFazenda`, `abrirViveiro` (dois pontos), `verCurvaCrescimento` e `_simularDadosViveiro`. O módulo não depende do DOM, do banco ou de outros scripts e entra no precache antes do uso offline.
+
+Não foi encontrada outra implementação dessa curva no aplicativo. A interpolação de pesos na curva de crescimento tem outra finalidade. As diferenças de denominador e de tratamento da ração zero entre os cálculos de FCA permanecem registradas no [mapa do núcleo](fase-3-4.md#comparações-a-preservar); nenhuma dessas fórmulas faz parte desta extração.

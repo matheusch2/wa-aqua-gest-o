@@ -92,6 +92,7 @@ const epilogo = "\n;globalThis.__TESTE__ = {" +
 vm.runInContext(fs.readFileSync(path.join(__dirname,"../../app/js/numeros-br.js"),"utf8"), sandbox);
 vm.runInContext(fs.readFileSync(path.join(__dirname,"../../app/js/datas-locais.js"),"utf8"), sandbox);
 vm.runInContext(fs.readFileSync(path.join(__dirname,"../../app/js/consumo-racao.js"),"utf8"), sandbox);
+vm.runInContext(fs.readFileSync(path.join(__dirname,"../../app/js/taxa-arracoamento.js"),"utf8"), sandbox);
 vm.runInContext(src + epilogo, sandbox, { filename: "app/script.js" });
 
 module.exports = sandbox.__TESTE__;
