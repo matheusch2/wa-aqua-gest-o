@@ -25,7 +25,6 @@ const vm = require("node:vm");
 
 const RAIZ = path.join(__dirname, "..");
 const FONTE = fs.readFileSync(path.join(RAIZ, "app", "script.js"), "utf8");
-const NUMEROS = fs.readFileSync(path.join(RAIZ, "app", "js", "numeros-br.js"), "utf8");
 
 const noop = () => {};
 function elemento() {
@@ -70,7 +69,7 @@ function carregar() {
   };
   ctx.globalThis = ctx; ctx.self = ctx;
   vm.createContext(ctx);
-  vm.runInContext(NUMEROS, ctx, { filename: "app/js/numeros-br.js" });
+  vm.runInContext(fs.readFileSync(path.join(RAIZ, "app/js/numeros-br.js"), "utf8"), ctx, { filename: "app/js/numeros-br.js" });
   vm.runInContext(FONTE, ctx, { filename: "app/script.js" });
   vm.runInContext("_toastErro = (m) => { __avisos.push(m); };", ctx);
   return { run: (codigo) => vm.runInContext(codigo, ctx), avisos };
@@ -382,28 +381,14 @@ test("trava: _bloqueioViveiro distingue conta travada de viveiro fora do limite"
 // comportamento ATUAL, para que a extração não o mude sem querer.
 // ═══════════════════════════════════════════════════════════════════════════
 
-test("divergência: HOJE, qualquer resposta do servidor desliga a trava global", () => {
-  /* _contaBloqueada() começa com `if (_planoEfetivo) return false;`.
-     A RPC meu_plano_efetivo NUNCA devolve nulo quando responde: conferida no
-     banco em 26/11/2026, ela devolve {plano:'gratis', limite_viveiros:1, ...}
-     para quem não está vigente. O objeto é verdadeiro, então a trava global
-     se desliga — inclusive para um cliente cancelado.
-
-     Consequência: o limite por viveiro continua valendo (cai para 1), mas o
-     portão usado por catálogos, boletos, custos fixos e produtos deixa de
-     barrar. Como _planoEfetivo é preenchido em toda carga (script.js:15530),
-     na prática _contaBloqueada() hoje quase sempre devolve false.
-
-     NÃO É O ESPERADO, e não foi mudado aqui: mudar regra de negócio dentro de
-     um teste de caracterização é exatamente o erro que este arquivo existe
-     para evitar. */
+test("cancelamento comercial com vários viveiros mantém a trava global com RPC", () => {
   const app = cenario(
     { plano: "basico", status: "cancelado", proximo_vencimento: dia(-90) },
     { efetivo: efetivoDoServidor("gratis", 1), viveiros: vivs(5) });
 
-  assert.equal(app.run("_contaBloqueada()"), false,
-    "comportamento ATUAL: o servidor respondeu, logo a trava global não age");
-  assert.equal(app.run("_bloqueioEdicao()"), false);
+  assert.equal(app.run("_contaBloqueada()"), true,
+    "a resposta da RPC não anula o cancelamento");
+  assert.equal(app.run("_bloqueioEdicao()"), true);
 
   // O que AINDA protege: o limite por viveiro.
   assert.equal(app.run("_planoLimiteEfetivo()"), 1);

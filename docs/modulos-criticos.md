@@ -1,5 +1,7 @@
 # Módulos críticos — mapa para a extração
 
+> **Atualização de 29/11/2026:** o diagnóstico abaixo é histórico. A quota definitiva (#7) e o bloqueio administrativo (#8) já estão publicados e foram incorporados à refatoração. Para o comportamento vigente, consulte [bloqueio administrativo](bloqueio-administrativo.md), [quota](publicacao-quota.md) e o [plano da fase 2](fase-2.md).
+
 Levantamento de 26/11/2026, sobre `dd8e989` (branch `refatoracao/estrutura-20261126`).
 Nada foi extraído nem alterado: este documento é só o mapa.
 

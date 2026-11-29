@@ -14,9 +14,9 @@ m=seguranca-viveiros-20261126.sql
 "${sql[@]}" <<'SQL'
 CREATE ROLE anon;
 CREATE ROLE authenticated;
-CREATE TABLE public.assinaturas(user_id uuid, plano text, status text, limite_viveiros int,
+CREATE TABLE public.assinaturas(user_id uuid PRIMARY KEY, plano text, status text, limite_viveiros int,
  proximo_vencimento date, asaas_subscription_id text);
-CREATE TABLE public.viveiros(id int PRIMARY KEY,user_id uuid NOT NULL,ativo boolean,nome text);
+CREATE TABLE public.viveiros(id int PRIMARY KEY,user_id uuid,ativo boolean,nome text);
 CREATE TABLE historico(viveiro_id int REFERENCES viveiros(id), peso numeric);
 CREATE FUNCTION checar_limite_viveiros() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RETURN NEW; END$$;
 CREATE TRIGGER trg_limite_viveiros BEFORE INSERT ON viveiros FOR EACH ROW EXECUTE FUNCTION checar_limite_viveiros();
@@ -30,11 +30,18 @@ SQL
 "${sql[@]}" -f "banco/migracoes/$m"
 "${sql[@]}" -f test/postgres/quota.sql
 # Duas sessões independentes. A primeira sinaliza somente após reservar a vaga.
+# O segundo cenário inicia um downgrade antes da admissão.
+for disputa in vaga downgrade; do
 for nivel in 'READ COMMITTED' 'REPEATABLE READ' 'SERIALIZABLE'; do
+  primeiro="INSERT INTO viveiros VALUES(900,'00000000-0000-0000-0000-000000000009',true,'primeiro');"
+  if [[ $disputa = downgrade ]]; then
+    "${sql[@]}" -qc "INSERT INTO assinaturas VALUES('00000000-0000-0000-0000-000000000009','basico','ativo',2,current_date+10,NULL); $primeiro"
+    primeiro="UPDATE assinaturas SET limite_viveiros=1 WHERE user_id='00000000-0000-0000-0000-000000000009';"
+  fi
   rm -f "$tmp/pronta" "$tmp/liberar"
   "${sql[@]}" -q >"$tmp/primeira" 2>&1 <<SQL &
 BEGIN;
-INSERT INTO viveiros VALUES(900,'00000000-0000-0000-0000-000000000009',true,'primeiro');
+$primeiro
 \! touch "$tmp/pronta"
 \! while [ ! -f "$tmp/liberar" ]; do sleep .05; done
 COMMIT;
@@ -61,7 +68,9 @@ SQL
   if [[ $nivel = 'READ COMMITTED' ]]; then grep -q LIMITE_PLANO "$tmp/segunda"; else grep -q 40001 "$tmp/segunda"; fi
   [[ $("${sql[@]}" -Atc "select count(*) from viveiros where ativo and id in (900,901)") = 1 ]]
   "${sql[@]}" -c 'delete from viveiros where id=900'
+  "${sql[@]}" -qc "delete from assinaturas where user_id='00000000-0000-0000-0000-000000000009'"
+done
 done
 "${sql[@]}" -f "banco/reversoes/$m"
-[[ $("${sql[@]}" -Atc "select to_regnamespace('wa_quota_interna') is null and has_function_privilege('anon','assinatura_carimbar_valor()','execute') and (select tgtype=7 from pg_trigger where tgname='trg_limite_viveiros') and exists(select from historico where peso=12.1)") = t ]]
+[[ $("${sql[@]}" -Atc "select to_regnamespace('wa_quota_interna') is null and not has_function_privilege('authenticated','assinatura_carimbar_valor()','execute') and not has_function_privilege('anon','assinatura_carimbar_valor()','execute') and (select tgtype=7 from pg_trigger where tgname='trg_limite_viveiros') and exists(select from historico where peso=12.1)") = t ]]
 echo 'Quota, concorrência, permissões e reversão: OK'

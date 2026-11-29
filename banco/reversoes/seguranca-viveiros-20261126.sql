@@ -1,4 +1,4 @@
--- Reversão excepcional: restaura a definição e os grants observados em 26/11.
+-- Reversão excepcional: restaura somente a quota; mantém restritos os grants observados em 26/11.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 DROP TRIGGER trg_limite_viveiros ON public.viveiros;
@@ -25,5 +25,5 @@ CREATE TRIGGER trg_limite_viveiros BEFORE INSERT ON public.viveiros
  FOR EACH ROW EXECUTE FUNCTION public.checar_limite_viveiros();
 DROP TABLE wa_quota_interna.travas;
 DROP SCHEMA wa_quota_interna;
-GRANT EXECUTE ON FUNCTION public.assinatura_carimbar_valor() TO PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.assinatura_carimbar_valor() FROM PUBLIC, anon, authenticated;
 COMMIT;

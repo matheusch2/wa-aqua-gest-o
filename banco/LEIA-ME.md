@@ -13,6 +13,8 @@ assim que cada linha abaixo foi conferida em 23/11/2026, perguntando ao
 banco de produção, não à memória de ninguém. Cada arquivo também leva o
 carimbo no topo.
 
+**Segurança publicada depois deste inventário:** [quota e carimbo, PR #7](migracoes/seguranca-viveiros-20261126.sql) e [bloqueio administrativo, PR #8](migracoes/bloqueio-administrativo-20261127.sql). O segundo foi aplicado na versão `20261129202227`. Não reaplicar. Os arquivos em `reversoes/` são específicos de cada mudança; a reversão do bloqueio recusa bloqueios vigentes.
+
 | arquivo | estado | como foi conferido |
 |---|---|---|
 | [admin-vencimento-nao-destrava.sql](migracoes/admin-vencimento-nao-destrava.sql) | aplicada 23/11/2026 | migração `admin_ajustar_vencimento_nao_destrava_cancelado`; corpo conferido depois |

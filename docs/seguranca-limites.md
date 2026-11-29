@@ -1,5 +1,7 @@
 # Segurança dos limites de viveiros e das permissões
 
+> **Atualização de 29/11/2026:** o diagnóstico abaixo é histórico. A quota definitiva (#7) e o bloqueio administrativo (#8) já estão publicados e foram incorporados à refatoração. Para o comportamento vigente, consulte [bloqueio administrativo](bloqueio-administrativo.md), [quota](publicacao-quota.md) e o [plano da fase 2](fase-2.md).
+
 Levantamento de 26/11/2026, etapa 4.1. **Nada foi alterado no banco.** Tudo
 abaixo foi conferido no projeto de produção por consulta, e o contorno descrito
 na seção 1 foi provado num bloco `DO` que termina em exceção — a exceção desfaz

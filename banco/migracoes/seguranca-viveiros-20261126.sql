@@ -1,6 +1,9 @@
--- Proposta, ainda não aplicada. Não atualiza registros de clientes.
+-- Aplicada em produção: 20261127001241 (65d6885). Não reaplicar.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
+DO $$ BEGIN
+ IF current_user <> 'postgres' THEN RAISE EXCEPTION 'Aplicar como postgres'; END IF;
+END $$;
 CREATE SCHEMA wa_quota_interna;
 REVOKE ALL ON SCHEMA wa_quota_interna FROM PUBLIC, anon, authenticated;
 CREATE TABLE wa_quota_interna.travas (faixa smallint PRIMARY KEY, marca boolean NOT NULL);
@@ -24,7 +27,7 @@ BEGIN
  UPDATE wa_quota_interna.travas SET marca = NOT marca
  WHERE faixa = (pg_catalog.hashtextextended(NEW.user_id::text,0) & 255);
  IF NOT FOUND THEN RAISE EXCEPTION 'Titular ou trava de quota ausente'; END IF;
- SELECT * INTO a FROM public.assinaturas WHERE user_id=NEW.user_id;
+ SELECT * INTO a FROM public.assinaturas WHERE user_id=NEW.user_id FOR SHARE;
  IF a.plano <> 'gratis' AND ((a.status='ativo' AND (a.proximo_vencimento IS NULL OR a.proximo_vencimento >= hoje OR (a.asaas_subscription_id IS NOT NULL AND a.proximo_vencimento >= hoje-5))) OR (a.status='pendente' AND a.asaas_subscription_id IS NOT NULL AND a.proximo_vencimento >= hoje-5)) THEN
  limite := coalesce(a.limite_viveiros,1);
  END IF;

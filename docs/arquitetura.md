@@ -99,3 +99,7 @@ repetir: as funções de permissão ganharam cobertura em
 `test/permissoes.test.js` (37 casos) **antes** de qualquer extração, porque são
 testes de caracterização — eles provam que a extração não mudou o
 comportamento, e só servem para isso se existirem antes dela.
+
+## Base após os PRs #7 e #8
+
+O aplicativo continua com scripts clássicos. O [plano da fase 2](fase-2.md) registra a ordem proposta, as dependências e os critérios para validar o cache antes de outra extração.

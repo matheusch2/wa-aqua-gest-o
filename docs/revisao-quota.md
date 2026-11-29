@@ -1,5 +1,7 @@
 # Quota e bloqueio: revisão antes da produção
 
+> **Atualização de 29/11/2026:** o diagnóstico abaixo é histórico. A quota definitiva (#7) e o bloqueio administrativo (#8) já estão publicados e foram incorporados à refatoração. Para o comportamento vigente, consulte [bloqueio administrativo](bloqueio-administrativo.md), [quota](publicacao-quota.md) e o [plano da fase 2](fase-2.md).
+
 Base: 83bab17. Migração proposta: [segurança dos viveiros](../banco/migracoes/seguranca-viveiros-20261126.sql).
 As definições anteriores da função, do gatilho e os grants do carimbo foram consultados sem escrita.
 

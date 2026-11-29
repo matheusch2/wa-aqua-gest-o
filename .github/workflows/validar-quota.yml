@@ -2,10 +2,6 @@ name: Segurança da quota (isolado)
 on:
   push:
     branches: [refatoracao/estrutura-20261126]
-    paths:
-      - 'banco/**'
-      - 'test/**'
-      - '.github/workflows/validar-quota.yml'
 permissions:
   contents: read
 jobs:
@@ -15,10 +11,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
-      - run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y postgresql-16 postgresql-client-16 libpq-dev
-          PG_BIN_DIR=/usr/lib/postgresql/16/bin bash test/postgres/validar-quota.sh
+      - name: Quota e concorrência (PostgreSQL 17.6 isolado)
+        run: docker run --rm --network none --user postgres -v "$PWD:/repo:ro" -w /repo postgres:17.6 bash test/postgres/validar-quota.sh
+      - name: Bloqueio, exclusão e reversão (novo cluster isolado)
+        run: docker run --rm --network none --user postgres -v "$PWD:/repo:ro" -w /repo postgres:17.6 bash test/postgres/validar-bloqueio.sh
   chromium:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
