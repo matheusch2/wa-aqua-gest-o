@@ -1801,17 +1801,6 @@ function _erroCarregamento(msg) {
   `;
 }
 
-function formatarNumeroBR(valor, casas = 0) {
-  return valor.toLocaleString("pt-BR", {
-    minimumFractionDigits: casas,
-    maximumFractionDigits: casas,
-  });
-}
-
-function fmtG(v) {
-  return Number(v).toLocaleString("pt-BR", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
-}
-
 // Tamanho do viveiro (ha) sempre como numero. O campo é de texto, e quem
 // digitava "2,5" gravava a string "2,5" — que parseFloat lê como 2 e Number
 // lê como NaN, estourando a produtividade (kg/ha) e o lucro/ha do relatório.
@@ -1821,14 +1810,6 @@ function _tamanhoHa(v) {
   if (v === null || v === undefined || v === "") return null;
   const n = parseDecimalBR(v);
   return Number.isFinite(n) ? n : null;
-}
-
-// Mostra o tamanho (ha) no padrão brasileiro: 2,5 em vez de 2.5. Como agora
-// guardamos numero, sem isto a tela exibiria ponto.
-function _fmtHa(v) {
-  const n = Number(v);
-  if (v === null || v === undefined || v === "" || !Number.isFinite(n)) return "--";
-  return n.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
 }
 
 function formatarMoedaBlur(input) {

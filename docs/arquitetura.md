@@ -20,7 +20,7 @@ O navegador carrega arquivos pelos caminhos publicados. Mover páginas, manifest
 
 ## JavaScript do produtor
 
-A entrada é `app/index.html`. Ela carrega `app/js/numeros-br.js` antes de `app/script.js`, como scripts clássicos. Isso preserva o acesso às funções pelos eventos HTML e evita introduzir empacotamento. O auxiliar contém apenas a interpretação de separadores decimais e de milhar; não acessa DOM, sessão ou banco. O service worker guarda ambos os arquivos para uso offline.
+A entrada é `app/index.html`. Ela carrega `app/js/numeros-br.js` antes de `app/script.js`, como scripts clássicos. Isso preserva o acesso às funções pelos eventos HTML e evita introduzir empacotamento. O auxiliar interpreta separadores decimais e de milhar e formata números, gramas e hectares; não acessa DOM, sessão ou banco. O service worker guarda ambos os arquivos para uso offline.
 
 O [inventário anterior à extração](javascript-inventario.tsv) registra as funções, inclusive callbacks, com a linha na base aa81899 e os nomes globais referenciados. A [lista global](javascript-globais.txt) inclui funções e variáveis de topo. As referências são estáticas por nome: podem incluir variáveis locais homônimas ou referências em closures, e não resolvem chamadas feitas por strings de HTML. Não use ausência nessa lista para apagar código.
 
@@ -103,3 +103,13 @@ comportamento, e só servem para isso se existirem antes dela.
 ## Base após os PRs #7 e #8
 
 O aplicativo continua com scripts clássicos. O [plano da fase 2](fase-2.md) registra a ordem proposta, as dependências e os critérios para validar o cache antes de outra extração.
+
+### Formatadores globais (fase 3.1)
+
+O script clássico `app/js/numeros-br.js` reúne os parsers e os formatadores
+`formatarNumeroBR`, `fmtG` e `_fmtHa`. As declarações de função no topo
+publicam os mesmos nomes em `window` antes de carregar `app/script.js`.
+Não importar o arquivo como ES module. Os formatadores têm contratos distintos:
+para null, respectivamente lançam TypeError, exibem “0” ou exibem “--”.
+O teste de caracterização fixa esses contratos; o teste em Chromium substitui
+o worker anterior e verifica o carregamento da versão nova sem rede.
