@@ -74,7 +74,7 @@ vm.createContext(sandbox);
 const NOMES = [
   "_obterTaxa", "_calcularBiomassa",
   "parseDecimalBR", "parseMoedaBR", "_numeroMoedaBR",
-  "_tamanhoHa", "_fmtHa", "formatarNumeroBR",
+  "_tamanhoHa", "_fmtHa", "formatarNumeroBR", "fmtG",
   "_parseDataLocal", "_dataLocalISO", "_hojeLocal", "calcularDiasCultivo",
   // Relatorio de ciclo e custos
   "_seriesCiclo", "_statusBoleto",
