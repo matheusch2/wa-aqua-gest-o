@@ -128,3 +128,7 @@ carência, contagem de dias de cultivo e fórmulas continuam no script principal
 O teste de caracterização roda em processos separados nos fusos UTC e
 America/Fortaleza. O teste em Chromium carrega o módulo novo após a troca
 de worker e sem rede.
+
+### Consumo de ração (fase 3.3)
+
+O script clássico app/js/consumo-racao.js expõe _consumoUltimoDia antes de app/script.js e integra o precache. Consulte o [mapa do núcleo zootécnico](fase-3-4.md) para as próximas extrações.

@@ -50,6 +50,7 @@ function load() {
   const run = s => vm.runInContext(s,ctx);
   run(fs.readFileSync(path.join(__dirname,"../app/js/numeros-br.js"),"utf8"));
   run(fs.readFileSync(path.join(__dirname,"../app/js/datas-locais.js"),"utf8"));
+  run(fs.readFileSync(path.join(__dirname,"../app/js/consumo-racao.js"),"utf8"));
   run(source);
   run('_toastErro = msg => __errors.push(msg);');
   function painelAssinatura(){
