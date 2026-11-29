@@ -108,15 +108,27 @@ function servidor(atualizacaoNumerica = false) {
   };
 }
 
+/* ESPERA PELO ESTADO, NUNCA PELO RELÓGIO.
+ *
+ * A versão anterior tentava três vezes, dormindo 500 ms e recarregando. Sob
+ * carga — a suíte roda o navegador junto com o resto — 1,5 s não bastava, e o
+ * caso falhava sozinho de vez em quando. Era o único ponto da suíte com
+ * espera arbitrária, e era a origem do intermitente.
+ *
+ * O sw.js chama skipWaiting() na instalação e clients.claim() na ativação,
+ * então o controlador CHEGA: basta esperar o evento certo em vez de um prazo.
+ * `ready` garante que há um registro ativo; `controllerchange` avisa quando
+ * ele assume esta página. O timeout do próprio caso de teste continua sendo o
+ * limite de paciência. */
 async function comPorteiro(porta, ctx) {
   const p = await ctx.newPage();
   await p.goto(`http://127.0.0.1:${porta}/registra.html`);
-  for (let i = 0; i < 3; i++) {
-    const noComando = await p.evaluate(() => !!navigator.serviceWorker.controller);
-    if (noComando) break;
-    await p.waitForTimeout(500);
-    await p.reload();
-  }
+  await p.evaluate(async () => {
+    await navigator.serviceWorker.ready;                 // existe worker ativo
+    if (navigator.serviceWorker.controller) return;      // já assumiu
+    await new Promise((ok) =>                            // clients.claim() a caminho
+      navigator.serviceWorker.addEventListener("controllerchange", ok, { once: true }));
+  });
   assert.equal(await p.evaluate(() => !!navigator.serviceWorker.controller),
     true, "o service worker não assumiu o comando");
   return p;
@@ -452,13 +464,23 @@ test("Chromium: atualização troca o cache e preserva os formatadores globais o
         const el = document.createElement("script");
         const pronto = new Promise((ok,erro) => { el.onload = ok; el.onerror = erro; });
         el.src = "/app/" + scripts[mod]; document.head.append(el); await pronto;
-        return [formatarData(_maAddDias("2024-02-28", 1)), _maYmd(_maParse("2027-01-01"))];
+        // O ramo `d instanceof Date` de _parseDataLocal só é exercitável aqui:
+        // num vm, o Date do processo de teste não é instance do Date do outro
+        // realm, e a função cai no caminho de texto. Na página há um realm só.
+        const comDate = _parseDataLocal(new Date(2026, 2, 5, 23, 59));
+        return [formatarData(_maAddDias("2024-02-28", 1)), _maYmd(_maParse("2027-01-01")),
+                comDate.getDate(), comDate.getHours(),
+                calcularDiasCultivo("2026-03-01", "2026-03-05T23:59")];
       });
       const consumo = await p.evaluate(async () => {
         const doc = new DOMParser().parseFromString(await (await fetch("/app/index.html")).text(),"text/html");
         const src = Array.from(doc.querySelectorAll("script[src]"), e=>e.getAttribute("src"));
         const i = src.findIndex(x=>x.startsWith("js/consumo-racao.js?"));
         if (i < 0 || i >= src.findIndex(x=>x.startsWith("script.js?"))) throw Error("ordem do consumo");
+        // O consumo DEPENDE do calendário: datas-locais.js tem de vir antes,
+        // senão _racaoPorSemana e _simFutRacaoPorDia não acham o que chamam.
+        const d = src.findIndex(x=>x.startsWith("js/datas-locais.js?"));
+        if (d < 0 || d > i) throw Error("datas-locais.js precisa vir antes de consumo-racao.js");
         const el=document.createElement("script");
         const pronto=new Promise((ok,erro)=>{el.onload=ok;el.onerror=erro;});
         el.src="/app/"+src[i]; document.head.append(el); await pronto;
@@ -468,25 +490,21 @@ test("Chromium: atualização troca o cache e preserva os formatadores globais o
           acumulado: _consumoAcumuladoCicloAte(racoes, "2026-11-28"),
           periodo: _consumoEntreBiometrias({racoes,dataPovoamento:"2026-11-01"}, "2026-11-27", "2026-11-28").rsem,
           proximo: _proximoDiaRacao({racoes:[{data:"2026-11-28",racao:1}]}),
-          // _racaoPorSemana e _simFutRacaoPorDia NÃO são autossuficientes:
-          // chamam calcularDiasCultivo e _parseDataLocal, que seguem no
-          // script.js. Carregado sozinho, o módulo levanta ReferenceError —
-          // e isso é contrato, não defeito: no app o script principal já
-          // carregou quando alguém chama. Se o calendário virar módulo, estes
-          // dois casos passam a devolver número e avisam que mudou.
-          semana: (() => { try { _racaoPorSemana({dataPovoamento:"2026-11-22",racoes:[{data:"2026-11-28",racao:6}]}); return "carregou sozinho"; }
-                           catch (e) { return String(e.message); } })(),
-          porDia: (() => { try { _simFutRacaoPorDia({racoes:[{data:"2026-11-28",racao:4}]}); return "carregou sozinho"; }
-                           catch (e) { return String(e.message); } })(),
+          // Com datas-locais.js carregado antes, o módulo de consumo encontra
+          // calcularDiasCultivo e _parseDataLocal e responde de verdade. Antes
+          // desta revisão estas duas linhas levantavam ReferenceError, porque
+          // as funções ainda moravam no script.js.
+          semana: _racaoPorSemana({dataPovoamento:"2026-11-22",racoes:[{data:"2026-11-28",racao:6}]}),
+          porDia: _simFutRacaoPorDia({racoes:[{data:"2026-11-28",racao:4},{data:"2026-11-28",racao:6}]}),
         };
       });
       assert.deepEqual({ultimo:consumo.ultimo,acumulado:consumo.acumulado,periodo:consumo.periodo},
         {ultimo:{data:"2026-11-28",total:7},acumulado:7,periodo:7});
-      assert.equal(consumo.proximo,"2026-11-29","próximo dia usa _maAddDias de datas-locais");
-      assert.match(consumo.semana, /calcularDiasCultivo is not defined/,
-        "o semanal depende do calendário que ainda mora no script.js");
-      assert.match(consumo.porDia, /_parseDataLocal is not defined/,
-        "o por-período também depende do calendário do script.js");
+      assert.equal(consumo.proximo,"2026-11-29","próximo dia usa _maAddDias");
+      assert.deepEqual(consumo.semana,[{semana:1,kg:6}],
+        "semanal responde offline, com calcularDiasCultivo vindo de datas-locais.js");
+      assert.equal(consumo.porDia,10,
+        "por-período responde offline: dois lançamentos no mesmo dia são um dia de oferta");
       const taxa = await p.evaluate(async () => {
         const doc = new DOMParser().parseFromString(await (await fetch("/app/index.html")).text(),"text/html");
         const src = Array.from(doc.querySelectorAll("script[src]"), e=>e.getAttribute("src"));
@@ -498,6 +516,9 @@ test("Chromium: atualização troca o cache e preserva os formatadores globais o
         return _obterTaxa(29.75);
       });
       assert.ok(Math.abs(taxa - 1.465) < 1e-14);
-      assert.deepEqual(datas, ["29/02/2024", "2027-01-01"]);
+      assert.deepEqual(datas.slice(0,2), ["29/02/2024", "2027-01-01"]);
+      assert.equal(datas[2], 5, "_parseDataLocal aceita Date e preserva o dia");
+      assert.equal(datas[3], 0, "e devolve à meia-noite local");
+      assert.equal(datas[4], 5, "calcularDiasCultivo veio junto e responde offline");
     } finally { if (navegador) await navegador.close(); await s.fechar(); }
   });

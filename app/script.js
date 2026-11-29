@@ -1832,11 +1832,7 @@ function formatarPopulacao(input) {
 
 // Converte "YYYY-MM-DD" (ou Date) para um Date à meia-noite LOCAL,
 // evitando o deslocamento de fuso de new Date("YYYY-MM-DD") (que é UTC).
-function _parseDataLocal(d) {
-  if (d instanceof Date) return new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  const [ano, mes, dia] = String(d).split("T")[0].split("-").map(Number);
-  return new Date(ano, (mes || 1) - 1, dia || 1);
-}
+
 
 // Valida se a data de um lancamento cabe no periodo do ciclo: nao pode ser
 // antes do inicio (preparacao/povoamento) nem no futuro. Pura -> tem teste.
@@ -1876,17 +1872,7 @@ function _erroDataCiclo(viveiro, dataYmd, exigePovoamento) {
   return "";
 }
 
-function calcularDiasCultivo(dataPovoamento, dataFinal = new Date()) {
-  if (!dataPovoamento) return 0;
 
-  const inicio = _parseDataLocal(dataPovoamento);
-  const fim = _parseDataLocal(dataFinal);
-
-  const diferenca = fim - inicio;
-  const dias = Math.round(diferenca / 86400000) + 1;
-
-  return dias > 0 ? dias : 0;
-}
 
 // ═══ FUNÇÕES UTILITÁRIAS COMPARTILHADAS ═══════════════════════════════════════
 

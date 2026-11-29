@@ -161,16 +161,13 @@ Além dos dois auxiliares acima, passaram para `app/js/consumo-racao.js`:
 `_proximoDiaRacao`. Os corpos foram movidos linha por linha; nenhuma fórmula
 mudou.
 
-**O módulo ainda não é autossuficiente.** Duas das sete funções dependem de
-globais que seguem no `app/script.js`:
-
-- `_racaoPorSemana` → `calcularDiasCultivo`
-- `_simFutRacaoPorDia` → `_parseDataLocal`
-
-No app isso não aparece: o script principal já carregou quando alguém chama.
-Carregado sozinho, o módulo levanta `ReferenceError`. O ensaio em Chromium
-**afirma exatamente esse erro**, de propósito — se um dia o calendário virar
-módulo, os dois casos falham e avisam que a dependência mudou.
+**Resolvido na revisão da fase.** `_racaoPorSemana` dependia de
+`calcularDiasCultivo` e `_simFutRacaoPorDia` de `_parseDataLocal`, e as duas
+ainda moravam no `app/script.js` — carregado sozinho, o módulo de consumo
+levantava `ReferenceError`. As duas funções **passaram para
+`app/js/datas-locais.js`**, que carrega antes. O módulo de consumo encontra
+tudo o que chama, e o ensaio em Chromium agora confere **valores de verdade**,
+não mais a mensagem de erro.
 
 Fora da extração, por dependerem de `viveiros` global ou de tela:
 `_racoesDoDia` (índice no array global), `_racaoLancamentosAtivo` (usa
@@ -187,3 +184,51 @@ Fora da extração, por dependerem de `viveiros` global ou de tela:
 A primeira estima a partir do que o animal comeu; as outras partem de quantos
 animais se supõe que existem. Nenhuma foi alterada nesta fase.
 
+
+
+## Dependências entre os módulos
+
+Ordem de carga em `app/index.html`, que é também a ordem de dependência. Cada
+arquivo só pode chamar o que vem **acima** dele:
+
+```
+js/numeros-br.js        nada
+js/datas-locais.js      nada
+js/consumo-racao.js     datas-locais  (calcularDiasCultivo, _parseDataLocal, _maAddDias)
+js/taxa-arracoamento.js nada
+script.js               todos os anteriores
+```
+
+Isso é verificado, não só escrito:
+
+- `test/sw-rede-primeiro.test.js` recusa o HTML se `datas-locais.js` não vier
+  antes de `consumo-racao.js`, e recusa qualquer módulo que venha depois do
+  `script.js`.
+- O mesmo arquivo tem a guarda que exige **todo script próprio** dentro de
+  `ESSENCIAIS` no `sw.js`; sem isso a tela não abre offline.
+- O ensaio em Chromium carrega os módulos na ordem publicada, com o worker
+  novo e sem rede, e confere o resultado de cada um.
+
+### Duas conversões de data convivem, de propósito
+
+| função | aceita | não aceita |
+|---|---|---|
+| `_maParse(s)` | `"AAAA-MM-DD"` | `Date`, data com hora |
+| `_parseDataLocal(d)` | `"AAAA-MM-DD"`, `"…THH:MM"`, `Date`, mês/dia ausentes | — |
+
+Concordam no caso bem formado e divergem fora dele: `_maParse("2026-03-05T18:30")`
+devolve data inválida, e `_maParse(new Date())` levanta erro. **Não foram
+unificadas**: cada uma tem seus chamadores, e juntar mudaria o comportamento de
+um dos lados. A diferença está caracterizada em `test/datas-locais.test.js`.
+
+### Limite do simulador de testes
+
+Os módulos rodam dentro de um `vm`, que é outro *realm* de JavaScript. Três
+coisas não atravessam e já pareceram defeito do aplicativo quando não eram:
+
+- `deepStrictEqual` compara protótipo: arrays devolvidos pelo módulo precisam
+  passar por `JSON.parse(JSON.stringify(...))` antes da comparação;
+- `assert.throws(fn, TypeError)` compara construtor: comparar a **mensagem**;
+- `x instanceof Date` é falso para um `Date` criado no processo de teste — por
+  isso o ramo `Date` de `_parseDataLocal` é conferido no ensaio em Chromium,
+  onde há um realm só.

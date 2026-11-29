@@ -72,7 +72,7 @@ vm.createContext(sandbox);
 // Funcoes puras que queremos expor para os testes. O epilogo roda no MESMO
 // escopo do script, entao enxerga tanto "function" quanto "const".
 const NOMES = [
-  "_obterTaxa", "_calcularBiomassa", "_consumoUltimoDia", "_racaoAcumuladaAte", "_racaoPorSemana",
+  "_obterTaxa", "_calcularBiomassa", "_consumoUltimoDia", "_consumoAcumuladoCicloAte", "_consumoEntreBiometrias", "_racaoPorSemana",
   "_ultimaRacaoData", "_proximoDiaRacao", "_simFutRacaoPorDia",
   "parseDecimalBR", "parseMoedaBR", "_numeroMoedaBR",
   "_tamanhoHa", "_fmtHa", "formatarNumeroBR", "fmtG",
