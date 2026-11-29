@@ -12,5 +12,22 @@ function _consumoUltimoDia(racoes) {
     .reduce((s, r) => s + Number(r.racao), 0);
   return { data: ultima, total };
 }
-Object.assign(globalThis, { _consumoUltimoDia });
+
+// Série do relatório: o chamador fornece os lançamentos ordenados de UM ciclo.
+// A comparação usa a data integral e a soma mantém os tipos originais.
+function _consumoAcumuladoCicloAte(racoesSorted, ds) {
+  return racoesSorted.filter(r => r.data <= ds).reduce((s, r) => s + r.racao, 0);
+}
+
+// Resultado entre biometrias: dia inicial no acumulado anterior; final no período.
+// As linhas retornadas também alimentam a cobertura e os custos do viveiro.
+function _consumoEntreBiometrias(v, d1, d2) {
+  const racoes=(v.racoes||[]).filter(r=>r.data>=v.dataPovoamento && String(r.data).slice(0,10)<=d2);
+  const periodo=racoes.filter(r=>String(r.data).slice(0,10)>d1);
+  const antes=racoes.filter(r=>String(r.data).slice(0,10)<=d1).reduce((a,r)=>a+Number(r.racao||0),0);
+  const rsem=periodo.reduce((a,r)=>a+Number(r.racao||0),0);
+  return { periodo, antes, rsem };
+}
+
+Object.assign(globalThis, { _consumoUltimoDia, _consumoAcumuladoCicloAte, _consumoEntreBiometrias });
 })();

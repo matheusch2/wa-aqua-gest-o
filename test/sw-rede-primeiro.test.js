@@ -462,9 +462,14 @@ test("Chromium: atualização troca o cache e preserva os formatadores globais o
         const el=document.createElement("script");
         const pronto=new Promise((ok,erro)=>{el.onload=ok;el.onerror=erro;});
         el.src="/app/"+src[i]; document.head.append(el); await pronto;
-        return _consumoUltimoDia([{data:"2026-11-28",racao:3},{data:"2026-11-28",racao:4}]);
+        const racoes = [{data:"2026-11-28",racao:3},{data:"2026-11-28",racao:4}];
+        return {
+          ultimo: _consumoUltimoDia(racoes),
+          acumulado: _consumoAcumuladoCicloAte(racoes, "2026-11-28"),
+          periodo: _consumoEntreBiometrias({racoes,dataPovoamento:"2026-11-01"}, "2026-11-27", "2026-11-28").rsem
+        };
       });
-      assert.deepEqual(consumo,{data:"2026-11-28",total:7});
+      assert.deepEqual(consumo,{ultimo:{data:"2026-11-28",total:7},acumulado:7,periodo:7});
       const taxa = await p.evaluate(async () => {
         const doc = new DOMParser().parseFromString(await (await fetch("/app/index.html")).text(),"text/html");
         const src = Array.from(doc.querySelectorAll("script[src]"), e=>e.getAttribute("src"));

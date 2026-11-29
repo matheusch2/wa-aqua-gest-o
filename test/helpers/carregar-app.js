@@ -83,7 +83,7 @@ const NOMES = [
   "_custosCicloAtivo", "_custosManuaisDoCiclo",
   "_pesoMedioAmostra", "_custoRacaoEstimado", "_ratearIgual", "_checarDataCiclo",
   "_ciclosEncerradosOrdenados", "_numeroCicloEncerrado", "_numeroCicloAtual",
-  "_racaoPorSemana",
+  "_racaoPorSemana", "_consumoEntreBiometrias", "_consumoAcumuladoCicloAte", "_semanaCobertura",
 ];
 const epilogo = "\n;globalThis.__TESTE__ = {" +
   NOMES.map((n) => `${n}: (typeof ${n} !== "undefined" ? ${n} : undefined)`).join(",") +

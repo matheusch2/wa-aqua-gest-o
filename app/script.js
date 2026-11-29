@@ -12125,7 +12125,6 @@ function _seriesCiclo(ciclo) {
   const popNum = ciclo.totalPovoado ? Number(String(ciclo.totalPovoado).replace(/\./g, "")) : 0;
   const producaoTotal = Number(ciclo.producaoTotal) || 0;
   const diaDe = d => calcularDiasCultivo(ciclo.dataPovoamento, d);
-  const racaoAcumAte = ds => racoesSorted.filter(r => r.data <= ds).reduce((s, r) => s + r.racao, 0);
   // Animais já despescados (parciais) até uma data — cada despesca com seu peso médio
   const qtdDespescadaAte = ds => despescasSorted.filter(d => d.data <= ds).reduce((s, d) => {
     const kg = Number(d.quantidadeKg) || 0;
@@ -12135,7 +12134,7 @@ function _seriesCiclo(ciclo) {
   const diasArr = bios.map(b => diaDe(b.data));
   const dias = [], peso = [], cresc = [], biomassa = [], fca = [], racaoAcum = [], obs = [], datas = [];
   bios.forEach((b, i) => {
-    const racAcum = racaoAcumAte(b.data);
+    const racAcum = _consumoAcumuladoCicloAte(racoesSorted, b.data);
     const dia = diasArr[i];
     const restante = Math.max(0, popNum - qtdDespescadaAte(b.data));
     const bm = restante * b.gramatura / 1000; // biomassa em pé estimada na data
@@ -12193,7 +12192,7 @@ function _seriesCiclo(ciclo) {
       const vivos = Math.max(0, popNum * sobrFinal - qtdDespescadaAte(pt.data));
       // Produzido = o que está na água + o que já saiu (também foi produzido)
       const produzido = pt.fim ? producaoTotal : (vivos * pt.peso / 1000 + kgDespescado);
-      const rac = racaoAcumAte(pt.data);
+      const rac = _consumoAcumuladoCicloAte(racoesSorted, pt.data);
       if (produzido <= 0) continue;
       fcaDias.push(pt.dia);
       fcaAcum.push(Number((rac / produzido).toFixed(2)));
@@ -16370,10 +16369,7 @@ function _semanaRender() {
   if((v.despescas||[]).some(d=>String(d.data).slice(0,10)<=d2 && String(d.data).slice(0,10)>=v.dataPovoamento)) {
     alvo.innerHTML='<div class="sim-aviso">Há despesca neste ciclo até a data escolhida. Este cálculo ainda não desconta os animais retirados; o resultado fica indisponível para não distorcer biomassa e lucro.</div>'; return;
   }
-  const racoes=(v.racoes||[]).filter(r=>r.data>=v.dataPovoamento && String(r.data).slice(0,10)<=d2);
-  const periodo=racoes.filter(r=>String(r.data).slice(0,10)>d1);
-  const antes=racoes.filter(r=>String(r.data).slice(0,10)<=d1).reduce((a,r)=>a+Number(r.racao||0),0);
-  const rsem=periodo.reduce((a,r)=>a+Number(r.racao||0),0);
+  const { periodo, antes, rsem } = _consumoEntreBiometrias(v, d1, d2);
   const cobertura=_semanaCobertura(periodo,d1,d2,document.getElementById("sem-domingo").checked);
   const completo=cobertura.completo;
   const precoFalta=periodo.some(r=>Number(r.racao)>0 && !(_precoKgRacao(r)>0));
