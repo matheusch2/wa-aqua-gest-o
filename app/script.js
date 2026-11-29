@@ -1861,16 +1861,6 @@ function _attachFormatacao(input) {
   });
 })();
 
-function formatarData(data) {
-  if (!data) return "";
-
-  const partes = data.split("-");
-  const ano = partes[0];
-  const mes = partes[1];
-  const dia = partes[2];
-
-  return `${dia}/${mes}/${ano}`;
-}
 
 function formatarPopulacao(input) {
   let valor = input.value.replace(/\D/g, "");
@@ -12564,16 +12554,6 @@ function gerarRelatorioImpressao() {
 
 const _MA_DIAS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 
-function _maYmd(d) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-function _maParse(s) {
-  const [y, m, d] = s.split("-").map(Number);
-  return new Date(y, m - 1, d);
-}
-function _maAddDias(s, n) {
-  const d = _maParse(s); d.setDate(d.getDate() + n); return _maYmd(d);
-}
 
 // ─── CÁLCULO DOS CUSTOS FIXOS MENSAIS ─────────────────────────────────────────
 // Cada custo fixo tem um valor mensal. O sistema rateia esse valor por dia

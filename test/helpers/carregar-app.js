@@ -75,6 +75,7 @@ const NOMES = [
   "_obterTaxa", "_calcularBiomassa",
   "parseDecimalBR", "parseMoedaBR", "_numeroMoedaBR",
   "_tamanhoHa", "_fmtHa", "formatarNumeroBR", "fmtG",
+  "formatarData", "_maParse", "_maYmd", "_maAddDias",
   "_parseDataLocal", "_dataLocalISO", "_hojeLocal", "calcularDiasCultivo",
   // Relatorio de ciclo e custos
   "_seriesCiclo", "_statusBoleto",
@@ -89,6 +90,7 @@ const epilogo = "\n;globalThis.__TESTE__ = {" +
   "};";
 
 vm.runInContext(fs.readFileSync(path.join(__dirname,"../../app/js/numeros-br.js"),"utf8"), sandbox);
+vm.runInContext(fs.readFileSync(path.join(__dirname,"../../app/js/datas-locais.js"),"utf8"), sandbox);
 vm.runInContext(src + epilogo, sandbox, { filename: "app/script.js" });
 
 module.exports = sandbox.__TESTE__;
