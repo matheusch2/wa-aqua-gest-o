@@ -417,11 +417,15 @@ test("Chromium: atualização troca o cache e preserva os formatadores globais o
         const mudou = new Promise(ok => navigator.serviceWorker.addEventListener("controllerchange", ok, {once:true}));
         await reg.update();
         await mudou;
+        const worker = navigator.serviceWorker.controller;
+        if (worker.state !== "activated") await new Promise(ok => {
+          worker.addEventListener("statechange", () => { if (worker.state === "activated") ok(); });
+        });
       });
       assert.ok(!(await p.evaluate(() => caches.keys())).includes("waaqua-anterior-teste"));
       // Nova navegação, sem contexto JS anterior; a página de teste foi guardada pelo novo worker.
       await p.goto("http://127.0.0.1:" + porta + "/teste-sw.html");
-      await p.evaluate(async () => { if (!await caches.match("/teste-sw.html")) await fetch("/teste-sw.html"); });
+      await p.waitForFunction(async () => !!(await caches.match("/teste-sw.html")));
       await ctx.setOffline(true);
       await p.reload();
       const result = await p.evaluate(async () => {
