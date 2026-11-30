@@ -558,6 +558,24 @@ test("Chromium: atualização troca o cache e preserva os formatadores globais o
       assert.equal(crescimento[2], 4, "o par acha a pesagem gravada com hora");
       assert.equal(crescimento[3], "2026-03-05", "_dataLocalISO veio para o módulo de datas");
       assert.equal(crescimento[4], "string", "_hojeLocal também");
+
+      const fca = await p.evaluate(async () => {
+        const doc = new DOMParser().parseFromString(await (await fetch("/app/index.html")).text(),"text/html");
+        const src = Array.from(doc.querySelectorAll("script[src]"), e=>e.getAttribute("src"));
+        const i = src.findIndex(x=>x.startsWith("js/conversao-alimentar.js?"));
+        if (i < 0 || i >= src.findIndex(x=>x.startsWith("script.js?"))) throw Error("ordem da conversão");
+        const el=document.createElement("script");
+        const pronto=new Promise((ok,erro)=>{el.onload=ok;el.onerror=erro;});
+        el.src="/app/"+src[i]; document.head.append(el); await pronto;
+        const c = _semanaCenario(100000, 50, 10, 12, 1000, 150, 20, 22, 500);
+        const semGanho = _semanaCenario(100000, 50, 10, 10, 1000, 150, 20, 22, 500);
+        return [c.b1, c.b2, c.anterior, c.atual, c.semanal, semGanho.semanal,
+                _semanaVariacaoFca(c.anterior, c.atual)];
+      });
+      assert.deepEqual(fca.slice(0,5), [500, 600, 2, 1150/600, 1.5],
+        "as três divisões respondem offline, cada uma com seu denominador");
+      assert.equal(fca[5], null, "ganho zero continua sem índice de período, offline");
+      assert.ok(Number.isFinite(fca[6]), "a variação percentual encadeia");
       assert.deepEqual(datas.slice(0,2), ["29/02/2024", "2027-01-01"]);
       assert.equal(datas[2], 5, "_parseDataLocal aceita Date e preserva o dia");
       assert.equal(datas[3], 0, "e devolve à meia-noite local");

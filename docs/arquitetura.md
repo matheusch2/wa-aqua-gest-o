@@ -377,3 +377,75 @@ Três diferenças a preservar, já registradas em
 Candidata de baixo risco para começar: `_semanaVariacaoFca`, pura e com dois
 chamadores. As cinco divisões acima estão presas a seus contextos e **não**
 devem ser unificadas numa função só.
+
+### Conversão alimentar (Fase 3.4.5)
+
+`app/js/conversao-alimentar.js` leva `_semanaCenario` e `_semanaVariacaoFca`,
+movidas do `app/script.js` sem alterar uma linha. Não depende de nenhum outro
+módulo.
+
+**Três das oito divisões de FCA vieram juntas, dentro da mesma função.** É o
+que preserva o contexto: elas não foram separadas, renomeadas nem aproximadas
+umas das outras.
+
+| campo | divide | responde |
+|---|---|---|
+| `anterior` | `racaoAntes / b1` | ração por quilo até a pesagem **anterior** |
+| `atual` | `(racaoAntes + racaoPeriodo) / b2` | índice **acumulado** até agora |
+| `semanal` | `racaoPeriodo / ganho` | ração por quilo **a mais** no período |
+
+A terceira é a que mais se confunde com as outras duas. Ela divide pelo
+**ganho**, não pela biomassa, e é a única que responde se o período valeu a
+pena.
+
+As outras cinco ficaram onde estavam: o FCA travado e o de biomassa produzida
+em `abrirViveiro`, os dois de `_seriesCiclo` e o da simulação. Continuam
+presas ao contexto que as sustenta.
+
+#### Três ausências, três significados
+
+| condição | campo | valor | por quê |
+|---|---|---|---|
+| `b1 <= 0` | `anterior` | `null` | não havia biomassa para comparar |
+| `b2 <= 0` | `atual` | `null` | idem |
+| `ganho <= 0` | `semanal` | `null` | ração sem ganho não tem índice; zero diria "converteu de graça" |
+| `racaoPeriodo = 0` com ganho | `semanal` | **`0`** | houve ganho sem ração: o índice é zero mesmo |
+
+A última linha é o contrário da anterior e **não** coincide com `_seriesCiclo`,
+que representa o mesmo intervalo como lacuna. Os dois contratos convivem de
+propósito — já registrado em
+[comparações a preservar](fase-3-4.md#comparações-a-preservar).
+
+`_semanaVariacaoFca` exige base **positiva** e atual **finito**: é assim que
+`null`, `NaN` e `Infinity` vindos das ausências são descartados antes de virar
+percentual.
+
+#### Não extraído, por responsabilidade
+
+`_semanaPreco(peso, itens)` é pura e pequena, mas é **preço por gramatura**,
+não conversão. Fica como candidata a um módulo de precificação, junto com o
+que mais existir desse assunto.
+
+### Mapa para a Fase 3.4.6 — projeções de produção
+
+| função | depende de | risco |
+|---|---|---|
+| `_simFutCrescMedido(viveiro)` | `_parseDataLocal` (módulo) | **baixo** |
+| `_simFutProjecao(viveiro, alvoG, gSem)` | `_parseDataLocal`, `_hojeLocal` (ambos módulos) | **baixo** — as duas dependências saíram na 3.4.4 |
+| `_simFutInicioOferta`, `_simFutSemanasOferta` | `_parseDataLocal`, `_hojeLocal` e **uma à outra** | baixo, se forem juntas |
+| `_simFutGSem(viveiro)` | DOM (`_ajudaBtn`, `_ajudaToggle`) | **alto** — mistura cálculo e tela |
+| `_simFutResultadoHtml`, `_simFutPainel` | DOM | alto — apresentação |
+| `_simularDadosViveiro(viveiro)` | `_custosCicloAtivo`, `_consumoUltimoDia`, `_calcularBiomassa` | médio |
+
+**Nenhuma dependência de calendário bloqueia mais a fase**: `_parseDataLocal`
+e `_hojeLocal` estão em `datas-locais.js` desde a 3.4.4. O que separa as
+candidatas de baixo risco das outras agora é só o DOM.
+
+Duas coisas a preservar ao mexer em `_simFutProjecao`:
+
+1. **A divisão por sete é uma conversão de intenção**, não uma medição:
+   `gSem` é a meta semanal que o produtor informou, e vira ritmo diário. Não
+   confundir com `_crescSemanalSerie`, que mede o passado.
+2. **O peso de hoje é projetado a partir da última biometria**
+   (`pesoUltBio + gDia × diasDesdeBio`), com `diasDesdeBio` nunca negativo.
+   Uma biometria futura não puxa o peso para trás.
