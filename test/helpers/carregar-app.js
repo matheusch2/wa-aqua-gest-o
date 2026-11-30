@@ -75,6 +75,8 @@ const NOMES = [
   "_obterTaxa", "_calcularBiomassa",
   "parseDecimalBR", "parseMoedaBR", "_numeroMoedaBR",
   "_tamanhoHa", "_fmtHa", "formatarNumeroBR",
+  "_fmtDecimalBR", "_formatarDecimalBlur", "_formatarMoedaInput", "formatarMoedaBlur",
+  "_conferirCadastroProduto",
   "_parseDataLocal", "_dataLocalISO", "_hojeLocal", "calcularDiasCultivo",
   // Relatorio de ciclo e custos
   "_seriesCiclo", "_statusBoleto",
