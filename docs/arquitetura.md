@@ -232,3 +232,71 @@ coisas não atravessam e já pareceram defeito do aplicativo quando não eram:
 - `x instanceof Date` é falso para um `Date` criado no processo de teste — por
   isso o ramo `Date` de `_parseDataLocal` é conferido no ensaio em Chromium,
   onde há um realm só.
+
+### Biomassa inferida do consumo (Fase 3.4.3)
+
+`app/js/biomassa.js` leva `_calcularBiomassa(populacao, consumoKg, pesoG)`,
+movida do `app/script.js` sem alterar uma linha. Carrega **depois** de
+`js/taxa-arracoamento.js`, de quem depende, e antes do `script.js`.
+
+É **uma das três** maneiras de estimar biomassa no app, e a única que mora
+neste arquivo. As outras duas continuam onde estavam, em `_seriesCiclo` e em
+`_semanaCenario`; a tabela comparativa está na seção da fase 3.4.2.
+
+Os cinco pontos de chamada seguem no script principal: `_resumoFazenda`,
+`abrirViveiro` (dois), `verCurvaCrescimento` e `_simularDadosViveiro`. Eles é
+que escolhem a biometria, o recorte do histórico e as correções por despesca.
+
+#### O que ficou caracterizado, e não corrigido
+
+| comportamento atual | efeito |
+|---|---|
+| `quantidade` arredondada; `sobrevivencia` calculada sobre a **não** arredondada | diferença pequena e permanente entre os dois números |
+| sem guarda de população | `0` e `null` dão `Infinity`; `undefined` dá `NaN`; negativa dá negativo |
+| consumo em texto **não** numérico | devolve objeto com `NaN` nos três campos, **não** `null` |
+| consumo em texto numérico (`"68"`) | é aceito e calcula |
+| sobrevivência acima de 100% | não é limitada |
+
+A terceira linha é a que mais engana: `if (res)` sozinho não protege, porque o
+retorno existe. Os cinco chamadores testam `res.biomassa > 0`, que é falso
+para `NaN`, e por isso o efeito prático hoje é o mesmo. Nenhum deles foi
+alterado.
+
+#### Divergência identificada no preparo da população
+
+O número de povoados é lido em **oito** lugares, com quatro variantes:
+
+```
+Number(String(x || "").replace(/\./g, ""))        →  "" vira 0
+x ? Number(String(x).replace(/\./g, "")) : null   →  vazio vira null
+x ? Number(String(x).replace(/\./g, "")) : 0      →  vazio vira 0   (_seriesCiclo)
+parseFloat(String(x).replace(/\./g, ""))          →  aceita decimal
+```
+
+E `_resumoFazenda` passa `Number(v.totalPovoado)` **sem tirar os pontos**.
+
+**Consultado o banco de produção em 30/11/2026: nenhum dos 181 registros de
+viveiro tem ponto em `total_povoado`** — 123 são só dígitos e 58 estão vazios.
+O `replace(/\./g, "")` defende um formato que não existe mais, e a variante
+sem ele dá o mesmo resultado hoje. A divergência é latente, não ativa, e **não
+foi corrigida**: unificar as quatro mudaria o que três chamadores recebem
+quando o campo está vazio.
+
+### Mapa para a Fase 3.4.4 — crescimento diário e semanal
+
+| função | depende de | risco |
+|---|---|---|
+| `_crescSemanalSerie(s)` | nada: recebe a série pronta | **baixo** — candidata natural |
+| `_semanaVariacaoFca(a, b)` | nada | **baixo** |
+| `_semanaBiometrias(bios, ini, fim)` | nada | baixo |
+| `_crescSemanalCiclo(ciclo)` | `_seriesCiclo` | alto — deixar onde está |
+| `_simFutProjecao(viveiro, alvoG, gSem)` | `_parseDataLocal` (já é módulo), `_hojeLocal` (ainda no script) | médio |
+
+O padrão desta fase se repete: `_hojeLocal` é a única dependência que
+precisaria mudar de lugar antes, e ela é de duas linhas
+(`_dataLocalISO(new Date())`). `_dataLocalISO` viria junto.
+
+A divisão por sete em `_simFutProjecao` converte uma **meta semanal informada**
+em ritmo diário; `_crescSemanalSerie` mede o **crescimento observado** entre a
+primeira e a última biometria. São origens diferentes e não se substituem —
+já registrado em [comparações a preservar](fase-3-4.md#comparações-a-preservar).
