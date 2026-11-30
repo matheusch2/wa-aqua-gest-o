@@ -55,6 +55,7 @@ function load() {
   run(fs.readFileSync(path.join(__dirname,"../app/js/biomassa.js"),"utf8"));
   run(fs.readFileSync(path.join(__dirname,"../app/js/crescimento.js"),"utf8"));
   run(fs.readFileSync(path.join(__dirname,"../app/js/conversao-alimentar.js"),"utf8"));
+  run(fs.readFileSync(path.join(__dirname,"../app/js/projecoes.js"),"utf8"));
   run(source);
   run('_toastErro = msg => __errors.push(msg);');
   function painelAssinatura(){

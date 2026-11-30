@@ -449,3 +449,70 @@ Duas coisas a preservar ao mexer em `_simFutProjecao`:
 2. **O peso de hoje é projetado a partir da última biometria**
    (`pesoUltBio + gDia × diasDesdeBio`), com `diasDesdeBio` nunca negativo.
    Uma biometria futura não puxa o peso para trás.
+
+### Projeções de produção (Fase 3.4.6)
+
+`app/js/projecoes.js` leva `_simFutCrescMedido`, `_simFutProjecao`,
+`_simFutInicioOferta` e `_simFutSemanasOferta`. Corpos movidos linha por
+linha. Depende só de `js/datas-locais.js`.
+
+#### Medido e projetado continuam separados
+
+| função | olha para | a divisão por sete |
+|---|---|---|
+| `_simFutCrescMedido` | **trás** — primeira e última pesagem | transforma ganho observado em ritmo semanal |
+| `_simFutProjecao` | **frente** — meta informada | transforma meta semanal em ritmo diário |
+| `_crescSemanalSerie` (js/crescimento.js) | **trás** — série do ciclo | idem à primeira, mas aceita ganho negativo |
+
+A diferença entre a primeira e a terceira é o que cada uma faz com o encolhimento:
+`_simFutCrescMedido` devolve `null`, porque é uma **sugestão de ritmo** e
+sugerir encolhimento não ajuda; `_crescSemanalSerie` devolve o negativo,
+porque está **medindo**. As três foram testadas com o mesmo histórico para
+que ninguém as unifique.
+
+#### Caracterizado
+
+| comportamento atual | efeito |
+|---|---|
+| `diasDesdeBio` tem piso em zero | pesagem com data futura não puxa o peso para trás |
+| `diasFalta` e `semanas` arredondam para **cima** | 1,5 dia vira 2; 8 dias viram 2 semanas |
+| meta já atingida | `diasFalta` e `semanas` em zero, `dataAlvo` = hoje |
+| ração **zero** lançada hoje | **não** adianta o início da oferta: folga registrada não é oferta |
+| guarda de 60 voltas em `_simFutSemanasOferta` | data-alvo distante não trava a tela |
+| `de` e `ate` saem como `Date` | quem formata é a tela |
+
+**Divergência registrada, não corrigida:** o terceiro parâmetro de
+`_simFutSemanasOferta` chama-se `domingo` e **liga** o domingo como dia de
+oferta — `true` dá semanas de sete dias, `false` dá seis. O nome sugere o
+contrário a quem lê de fora, e eu mesmo entendi ao contrário ao escrever o
+teste; só caiu quando medi. Renomear mexeria nos chamadores, que não são
+desta fase.
+
+#### Não extraído, e por quê
+
+- `_simFutGSem` lê do DOM (`_ajudaBtn`, `_ajudaToggle`): fica, como previsto.
+- `_simularDadosViveiro` não tem DOM e seria movível, **mas depende de
+  `_custosCicloAtivo`**, que é função do domínio de **custos** e continua no
+  script principal. Movê-la agora criaria um módulo de projeções que alcança o
+  script para fazer conta de custo — a mesma forma de acoplamento que a fase
+  3.4.2 teve de desfazer. Vai junto com os custos.
+
+### Mapa para a Fase 3.4.7 — indicadores e fechamento de ciclo
+
+**`_seriesCiclo` está pronta para sair.** Conferido no corpo das suas 90
+linhas: nenhum acesso ao DOM, nenhuma global, e as três funções que chama já
+são módulos — `_consumoAcumuladoCicloAte`, `calcularDiasCultivo` e
+`formatarData`. Era ela que prendia `_crescSemanalCiclo` desde a fase 3.4.4;
+as duas podem ir juntas.
+
+| função | depende de | risco |
+|---|---|---|
+| `_seriesCiclo(ciclo)` | só módulos | **baixo** — apesar do tamanho |
+| `_crescSemanalCiclo(ciclo)` | `_seriesCiclo` | **baixo**, se for junto |
+| `_numeroCicloAtual`, `_numeroCicloEncerrado`, `_ciclosEncerradosOrdenados` | entre si; `_numeroCicloAtual` lê a global `viveiros` | médio — resolver a global primeiro |
+| `salvarEncerramentoCiclo` | DOM, banco, 209 linhas | **alto** — separar o cálculo da gravação antes |
+
+Ao mexer em `_seriesCiclo`, preservar: as duas divisões de FCA que ela
+carrega (`racAcum / bm` e `rac / produzido`), o `toFixed(2)` aplicado **dentro
+do array** — e não só na saída, como em `abrirViveiro` — e o último ponto da
+série, que usa a produção real em vez da estimada.
