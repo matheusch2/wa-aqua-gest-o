@@ -1832,11 +1832,7 @@ function formatarPopulacao(input) {
 
 // Converte "YYYY-MM-DD" (ou Date) para um Date à meia-noite LOCAL,
 // evitando o deslocamento de fuso de new Date("YYYY-MM-DD") (que é UTC).
-function _parseDataLocal(d) {
-  if (d instanceof Date) return new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  const [ano, mes, dia] = String(d).split("T")[0].split("-").map(Number);
-  return new Date(ano, (mes || 1) - 1, dia || 1);
-}
+
 
 // Valida se a data de um lancamento cabe no periodo do ciclo: nao pode ser
 // antes do inicio (preparacao/povoamento) nem no futuro. Pura -> tem teste.
@@ -1876,17 +1872,7 @@ function _erroDataCiclo(viveiro, dataYmd, exigePovoamento) {
   return "";
 }
 
-function calcularDiasCultivo(dataPovoamento, dataFinal = new Date()) {
-  if (!dataPovoamento) return 0;
 
-  const inicio = _parseDataLocal(dataPovoamento);
-  const fim = _parseDataLocal(dataFinal);
-
-  const diferenca = fim - inicio;
-  const dias = Math.round(diferenca / 86400000) + 1;
-
-  return dias > 0 ? dias : 0;
-}
 
 // ═══ FUNÇÕES UTILITÁRIAS COMPARTILHADAS ═══════════════════════════════════════
 
@@ -3992,12 +3978,7 @@ function _sugerirUltimaRacao(index) {
   _calcCustoRacao();
 }
 
-// Data (AAAA-MM-DD) do último lançamento de ração de um viveiro, pela data.
-function _ultimaRacaoData(viveiro) {
-  const ultima = (viveiro?.racoes || []).reduce((atual, r) =>
-    r.data && (!atual || r.data > atual.data) ? r : atual, null);
-  return ultima?.data || null;
-}
+
 
 // Dias corridos entre uma data (AAAA-MM-DD) e hoje. Funcao pura -> tem teste.
 function _diasDesde(ymd, hojeYmd = _hojeLocal()) {
@@ -4005,16 +3986,7 @@ function _diasDesde(ymd, hojeYmd = _hojeLocal()) {
   return Math.round((_parseDataLocal(hojeYmd) - _parseDataLocal(ymd)) / 86400000);
 }
 
-// Primeiro dia AINDA EM ABERTO para lançar ração num viveiro: o dia seguinte ao
-// último lançamento ou, quando o ciclo ainda não tem ração nenhuma, o próprio dia
-// do povoamento — que é o primeiro dia que a trava de data libera. Fonte única do
-// destino da etiqueta: o texto e o toque leem daqui. Função pura -> tem teste.
-function _proximoDiaRacao(viveiro) {
-  const ultima = _ultimaRacaoData(viveiro);
-  if (ultima) return _maAddDias(ultima, 1);
-  const povo = viveiro && viveiro.dataPovoamento ? String(viveiro.dataPovoamento).slice(0, 10) : "";
-  return povo || null;
-}
+
 
 // Etiqueta embaixo do campo de data: diz de onde o viveiro está parado (último
 // lançamento, ou o povoamento quando o ciclo ainda não tem ração) e há quantos
@@ -5378,18 +5350,7 @@ function verCurvaCrescimento(index, direto, pesoAlvo, gSemSimulado) {
 
 // Soma a ração por SEMANA de cultivo (S1 = dias 1-7, S2 = 8-14…) para o gráfico
 // de colunas. Depende da data de povoamento; sem ela, não há semana de cultivo.
-function _racaoPorSemana(viveiro) {
-  const povo = viveiro && viveiro.dataPovoamento;
-  if (!povo) return [];
-  const acc = new Map();
-  for (const r of (viveiro.racoes || [])) {
-    const dia = calcularDiasCultivo(povo, r.data); // inclui o dia do povoamento (=1)
-    if (!dia || dia < 1) continue;
-    const semana = Math.ceil(dia / 7);
-    acc.set(semana, (acc.get(semana) || 0) + (Number(r.racao) || 0));
-  }
-  return [...acc.entries()].sort((a, b) => a[0] - b[0]).map(([semana, kg]) => ({ semana, kg }));
-}
+
 
 // Abre/fecha o detalhamento de um dia com 2+ rações (transição).
 function _rhToggleDia(id) {
@@ -8390,24 +8351,7 @@ function _simFutCrescMedido(viveiro) {
   return gSem > 0 ? gSem : null;
 }
 
-// Quanto se oferta POR DIA DE OFERTA, olhando os últimos 7 dias lançados.
-// Dividir pelos 7 dias do calendário estaria errado para quem já folga no
-// domingo: a média sairia menor do que o que realmente se dá por dia.
-function _simFutRacaoPorDia(viveiro) {
-  const rs = [...(viveiro.racoes || [])].sort((a, b) => String(a.data).localeCompare(String(b.data)));
-  if (!rs.length) return 0;
-  const fim = _parseDataLocal(rs[rs.length - 1].data);
-  const ini = new Date(fim.getTime() - 6 * 86400000);
-  const janela = rs.filter(r => {
-    const d = _parseDataLocal(r.data);
-    return d >= ini && d <= fim;
-  });
-  // Dias DISTINTOS com oferta: dois lançamentos no mesmo dia (transição de
-  // ração) são um dia só, senão a média cairia pela metade.
-  const dias = new Set(janela.filter(r => Number(r.racao) > 0).map(r => String(r.data).substring(0, 10)));
-  const total = janela.reduce((s, r) => s + (Number(r.racao) || 0), 0);
-  return dias.size > 0 ? total / dias.size : 0;
-}
+
 
 // Projeção do peso: parte da ÚLTIMA biometria, cresce no ritmo informado e
 // chega até hoje — por isso os dias já passados desde a pesagem não são
@@ -12125,7 +12069,6 @@ function _seriesCiclo(ciclo) {
   const popNum = ciclo.totalPovoado ? Number(String(ciclo.totalPovoado).replace(/\./g, "")) : 0;
   const producaoTotal = Number(ciclo.producaoTotal) || 0;
   const diaDe = d => calcularDiasCultivo(ciclo.dataPovoamento, d);
-  const racaoAcumAte = ds => racoesSorted.filter(r => r.data <= ds).reduce((s, r) => s + r.racao, 0);
   // Animais já despescados (parciais) até uma data — cada despesca com seu peso médio
   const qtdDespescadaAte = ds => despescasSorted.filter(d => d.data <= ds).reduce((s, d) => {
     const kg = Number(d.quantidadeKg) || 0;
@@ -12135,7 +12078,7 @@ function _seriesCiclo(ciclo) {
   const diasArr = bios.map(b => diaDe(b.data));
   const dias = [], peso = [], cresc = [], biomassa = [], fca = [], racaoAcum = [], obs = [], datas = [];
   bios.forEach((b, i) => {
-    const racAcum = racaoAcumAte(b.data);
+    const racAcum = _consumoAcumuladoCicloAte(racoesSorted, b.data);
     const dia = diasArr[i];
     const restante = Math.max(0, popNum - qtdDespescadaAte(b.data));
     const bm = restante * b.gramatura / 1000; // biomassa em pé estimada na data
@@ -12193,7 +12136,7 @@ function _seriesCiclo(ciclo) {
       const vivos = Math.max(0, popNum * sobrFinal - qtdDespescadaAte(pt.data));
       // Produzido = o que está na água + o que já saiu (também foi produzido)
       const produzido = pt.fim ? producaoTotal : (vivos * pt.peso / 1000 + kgDespescado);
-      const rac = racaoAcumAte(pt.data);
+      const rac = _consumoAcumuladoCicloAte(racoesSorted, pt.data);
       if (produzido <= 0) continue;
       fcaDias.push(pt.dia);
       fcaAcum.push(Number((rac / produzido).toFixed(2)));
@@ -16370,10 +16313,7 @@ function _semanaRender() {
   if((v.despescas||[]).some(d=>String(d.data).slice(0,10)<=d2 && String(d.data).slice(0,10)>=v.dataPovoamento)) {
     alvo.innerHTML='<div class="sim-aviso">Há despesca neste ciclo até a data escolhida. Este cálculo ainda não desconta os animais retirados; o resultado fica indisponível para não distorcer biomassa e lucro.</div>'; return;
   }
-  const racoes=(v.racoes||[]).filter(r=>r.data>=v.dataPovoamento && String(r.data).slice(0,10)<=d2);
-  const periodo=racoes.filter(r=>String(r.data).slice(0,10)>d1);
-  const antes=racoes.filter(r=>String(r.data).slice(0,10)<=d1).reduce((a,r)=>a+Number(r.racao||0),0);
-  const rsem=periodo.reduce((a,r)=>a+Number(r.racao||0),0);
+  const { periodo, antes, rsem } = _consumoEntreBiometrias(v, d1, d2);
   const cobertura=_semanaCobertura(periodo,d1,d2,document.getElementById("sem-domingo").checked);
   const completo=cobertura.completo;
   const precoFalta=periodo.some(r=>Number(r.racao)>0 && !(_precoKgRacao(r)>0));

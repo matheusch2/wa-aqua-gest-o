@@ -72,7 +72,8 @@ vm.createContext(sandbox);
 // Funcoes puras que queremos expor para os testes. O epilogo roda no MESMO
 // escopo do script, entao enxerga tanto "function" quanto "const".
 const NOMES = [
-  "_obterTaxa", "_calcularBiomassa", "_consumoUltimoDia",
+  "_obterTaxa", "_calcularBiomassa", "_consumoUltimoDia", "_consumoAcumuladoCicloAte", "_consumoEntreBiometrias", "_racaoPorSemana",
+  "_ultimaRacaoData", "_proximoDiaRacao", "_simFutRacaoPorDia",
   "parseDecimalBR", "parseMoedaBR", "_numeroMoedaBR",
   "_tamanhoHa", "_fmtHa", "formatarNumeroBR", "fmtG",
   "formatarData", "_maParse", "_maYmd", "_maAddDias",
@@ -83,7 +84,7 @@ const NOMES = [
   "_custosCicloAtivo", "_custosManuaisDoCiclo",
   "_pesoMedioAmostra", "_custoRacaoEstimado", "_ratearIgual", "_checarDataCiclo",
   "_ciclosEncerradosOrdenados", "_numeroCicloEncerrado", "_numeroCicloAtual",
-  "_racaoPorSemana",
+  "_racaoPorSemana", "_consumoEntreBiometrias", "_consumoAcumuladoCicloAte", "_semanaCobertura",
 ];
 const epilogo = "\n;globalThis.__TESTE__ = {" +
   NOMES.map((n) => `${n}: (typeof ${n} !== "undefined" ? ${n} : undefined)`).join(",") +

@@ -138,3 +138,97 @@ O script clássico app/js/consumo-racao.js expõe _consumoUltimoDia antes de app
 `app/js/taxa-arracoamento.js` mantém a curva WA Aqua de 1 a 30 g junto da interpolação. A tabela é interna; a função clássica global `_obterTaxa(peso)` recebe gramas e devolve um percentual da biomassa por dia (ou null). Abaixo de 1 g não estima; a partir de 30 g retorna 1,45%. Não arredonda. O único consumidor direto em produção é `_calcularBiomassa`, que converte o percentual dividindo por 100. Os usos indiretos são `_resumoFazenda`, `abrirViveiro` (dois pontos), `verCurvaCrescimento` e `_simularDadosViveiro`. O módulo não depende do DOM, do banco ou de outros scripts e entra no precache antes do uso offline.
 
 Não foi encontrada outra implementação dessa curva no aplicativo. A interpolação de pesos na curva de crescimento tem outra finalidade. As diferenças de denominador e de tratamento da ração zero entre os cálculos de FCA permanecem registradas no [mapa do núcleo](fase-3-4.md#comparações-a-preservar); nenhuma dessas fórmulas faz parte desta extração.
+
+### Consumo e indicadores alimentares (Fase 3.4.2)
+
+| Medida e consumidor | Origem e recorte |
+|---|---|
+| Última oferta diária / biomassa | `_consumoUltimoDia` soma as linhas positivas do último dia positivo na lista fornecida. `_racoesDoDia` seleciona as linhas de uma data para edição; `_calcTotalRacao` apenas apresenta a soma dos campos no formulário. |
+| Semana de cultivo | `_racaoPorSemana` agrupa os registros do viveiro em semanas de sete dias a partir do povoamento, inclusive, usando `calcularDiasCultivo`. **Passou para o módulo** carregando essa dependência de calendário — ver a observação sobre autossuficiência abaixo. |
+| Média por dia de oferta | `_simFutRacaoPorDia` usa sete dias corridos até o último registro do viveiro e divide a soma pelos dias distintos com oferta positiva. Não é média por lançamento nem média por sete dias. **Também passou para o módulo**, com a mesma ressalva: depende de `_parseDataLocal`. |
+| Acumulado no ciclo encerrado | `_seriesCiclo` ordena as rações do ciclo e fornece essa lista a `_consumoAcumuladoCicloAte` para cada biometria e ponto da série de FCA. Corte pela data integral inclusiva, em kg, sem arredondar na soma. A série continua responsável por formatar os resultados. |
+| Consumo entre biometrias | `_semanaRender` passa um único viveiro a `_consumoEntreBiometrias`. Começa no povoamento, acumula até a primeira biometria inclusive e soma as linhas posteriores até o dia da segunda inclusive. A ordem, duplicatas e linhas zero são preservadas para `_semanaCobertura` e custo. Uma soma parcial não comprova cobertura. |
+| Total do viveiro e encerramento | `abrirViveiro`, `renderizarHistoricoRacao` e `salvarEncerramentoCiclo` repetem a soma direta; a simulação de despesca usa conversão numérica. Indicadores de custo (`_racaoDerivada`, `_racaoLancamentosAtivo`) também usam preço/tipo e podem converter kg em gramas; não são somadores equivalentes. |
+
+Os dois novos auxiliares ficam em `app/js/consumo-racao.js`. São síncronos, sem DOM, estado global ou consulta ao banco. A lista do relatório já é de um único ciclo; o auxiliar não tenta separar uma lista que misture titulares, viveiros ou ciclos. Entre biometrias, a comparação com o fim usa os primeiros dez caracteres da data; no acumulado do relatório usa a data integral. A soma do relatório não força Number; a do período converte. Não unificar sem revisar os contratos de entrada. As diferenças no FCA continuam registradas no [mapa do núcleo](fase-3-4.md#comparações-a-preservar).
+
+**Próxima extração: biomassa.** `_calcularBiomassa(populacao, consumoKg, pesoG)` depende apenas da taxa global `_obterTaxa(pesoG)` e de `Math.round`. Recebe animais, kg de ração diária e g/animal. Retorna null sem taxa ou consumo positivo; com dados válidos devolve biomassa em kg, quantidade de animais arredondada e sobrevivência percentual calculada antes desse arredondamento. O divisor população não é validado pela função. Caracterizar população zero, limites da taxa, quantidade fracionária, sobrevivência acima de 100% e ausência de oferta antes de mover. Os cinco pontos de chamada ficam em `_resumoFazenda`, `abrirViveiro` (dois), `verCurvaCrescimento` e `_simularDadosViveiro`; eles selecionam biometria e histórico, inclusive o recorte retrospectivo. Manter essa seleção e as correções por despesca nos chamadores. Carregar a taxa antes da biomassa e testar ambos após atualização offline.
+
+#### O que mais entrou no módulo, e o que ele ainda não resolve
+
+Além dos dois auxiliares acima, passaram para `app/js/consumo-racao.js`:
+`_racaoPorSemana`, `_simFutRacaoPorDia`, `_ultimaRacaoData` e
+`_proximoDiaRacao`. Os corpos foram movidos linha por linha; nenhuma fórmula
+mudou.
+
+**Resolvido na revisão da fase.** `_racaoPorSemana` dependia de
+`calcularDiasCultivo` e `_simFutRacaoPorDia` de `_parseDataLocal`, e as duas
+ainda moravam no `app/script.js` — carregado sozinho, o módulo de consumo
+levantava `ReferenceError`. As duas funções **passaram para
+`app/js/datas-locais.js`**, que carrega antes. O módulo de consumo encontra
+tudo o que chama, e o ensaio em Chromium agora confere **valores de verdade**,
+não mais a mensagem de erro.
+
+Fora da extração, por dependerem de `viveiros` global ou de tela:
+`_racoesDoDia` (índice no array global), `_racaoLancamentosAtivo` (usa
+`_precoKgRacao`), `_calcTotalRacao` e `_atualizarChipUltimoRacao`.
+
+#### Três bases de biomassa convivem, e não são erro
+
+| origem | fórmula | onde |
+|---|---|---|
+| inferida do consumo | `consumoKg / (taxa/100)` | `_calcularBiomassa` |
+| em pé, por população | `restante * gramatura / 1000` | `_seriesCiclo` |
+| por cenário de sobrevivência | `sobreviventes * peso / 1000` | `_semanaCenario`, simulação |
+
+A primeira estima a partir do que o animal comeu; as outras partem de quantos
+animais se supõe que existem. Nenhuma foi alterada nesta fase.
+
+
+
+## Dependências entre os módulos
+
+Ordem de carga em `app/index.html`, que é também a ordem de dependência. Cada
+arquivo só pode chamar o que vem **acima** dele:
+
+```
+js/numeros-br.js        nada
+js/datas-locais.js      nada
+js/consumo-racao.js     datas-locais  (calcularDiasCultivo, _parseDataLocal, _maAddDias)
+js/taxa-arracoamento.js nada
+script.js               todos os anteriores
+```
+
+Isso é verificado, não só escrito:
+
+- `test/sw-rede-primeiro.test.js` recusa o HTML se `datas-locais.js` não vier
+  antes de `consumo-racao.js`, e recusa qualquer módulo que venha depois do
+  `script.js`.
+- O mesmo arquivo tem a guarda que exige **todo script próprio** dentro de
+  `ESSENCIAIS` no `sw.js`; sem isso a tela não abre offline.
+- O ensaio em Chromium carrega os módulos na ordem publicada, com o worker
+  novo e sem rede, e confere o resultado de cada um.
+
+### Duas conversões de data convivem, de propósito
+
+| função | aceita | não aceita |
+|---|---|---|
+| `_maParse(s)` | `"AAAA-MM-DD"` | `Date`, data com hora |
+| `_parseDataLocal(d)` | `"AAAA-MM-DD"`, `"…THH:MM"`, `Date`, mês/dia ausentes | — |
+
+Concordam no caso bem formado e divergem fora dele: `_maParse("2026-03-05T18:30")`
+devolve data inválida, e `_maParse(new Date())` levanta erro. **Não foram
+unificadas**: cada uma tem seus chamadores, e juntar mudaria o comportamento de
+um dos lados. A diferença está caracterizada em `test/datas-locais.test.js`.
+
+### Limite do simulador de testes
+
+Os módulos rodam dentro de um `vm`, que é outro *realm* de JavaScript. Três
+coisas não atravessam e já pareceram defeito do aplicativo quando não eram:
+
+- `deepStrictEqual` compara protótipo: arrays devolvidos pelo módulo precisam
+  passar por `JSON.parse(JSON.stringify(...))` antes da comparação;
+- `assert.throws(fn, TypeError)` compara construtor: comparar a **mensagem**;
+- `x instanceof Date` é falso para um `Date` criado no processo de teste — por
+  isso o ramo `Date` de `_parseDataLocal` é conferido no ensaio em Chromium,
+  onde há um realm só.
