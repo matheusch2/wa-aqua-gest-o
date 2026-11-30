@@ -11417,25 +11417,12 @@ async function salvarEncerramentoCiclo(index) {
     0
   );
 
-  const producaoTotal = despescaParcial + producaoFinal;
-  const fca = producaoTotal > 0 ? racaoConsumida / producaoTotal : 0;
-
-  // Protege contra tamanho/total povoado ausentes (evita Infinity/NaN no relatório)
-  const tamanhoNum = parseFloat(viveiro.tamanho);
-  const produtividade = tamanhoNum > 0 ? producaoTotal / tamanhoNum : 0;
-
-  const totalPovoado = parseFloat(String(viveiro.totalPovoado).replace(/\./g, ""));
-  // Sobrevivência correta: cada despesca parcial conta com o SEU peso médio,
-  // não com o peso final. (Ex.: parcial 200kg@10g = 20.000 animais.)
-  const qtdDespescasParciais = despescas.reduce((total, item) => {
-    const kg = Number(item.quantidadeKg) || 0;
-    const peso = Number(item.pesoMedio || item.gramatura || 0);
-    if (kg <= 0 || peso <= 0) return total;
-    return total + kg / (peso / 1000);
-  }, 0);
-  const qtdDespescaFinal = pesoFinal > 0 ? producaoFinal / (pesoFinal / 1000) : 0;
-  const quantidadeFinal = qtdDespescasParciais + qtdDespescaFinal; // total de animais produzidos
-  const sobrevivencia = totalPovoado > 0 ? (quantidadeFinal / totalPovoado) * 100 : 0;
+  // As quatro contas do fechamento saíram para js/indicadores-ciclo.js na
+  // fase 3.4.7, sem alterar uma linha das fórmulas. A operação de
+  // encerramento — validações, payload e a RPC atômica — não foi tocada.
+  const { producaoTotal, fca, produtividade, sobrevivencia } =
+    _indicadoresEncerramento({ despescaParcial, producaoFinal, pesoFinal,
+      racaoConsumida, despescas, tamanho: viveiro.tamanho, totalPovoado: viveiro.totalPovoado });
 
   const diasCultivo = calcularDiasCultivo(
     viveiro.dataPovoamento,
@@ -11970,100 +11957,9 @@ function _diasOcupado(ciclo) {
 
 
 
-function _crescSemanalCiclo(ciclo) {
-  return _crescSemanalSerie(_seriesCiclo(ciclo));
-}
 
-function _seriesCiclo(ciclo) {
-  const bios = [...(ciclo.biometrias || [])].sort((a, b) => a.data.localeCompare(b.data));
-  const racoesSorted = [...(ciclo.racoes || [])].sort((a, b) => a.data.localeCompare(b.data));
-  const despescasSorted = [...(ciclo.despescas || [])].sort((a, b) => a.data.localeCompare(b.data));
-  const popNum = ciclo.totalPovoado ? Number(String(ciclo.totalPovoado).replace(/\./g, "")) : 0;
-  const producaoTotal = Number(ciclo.producaoTotal) || 0;
-  const diaDe = d => calcularDiasCultivo(ciclo.dataPovoamento, d);
-  // Animais já despescados (parciais) até uma data — cada despesca com seu peso médio
-  const qtdDespescadaAte = ds => despescasSorted.filter(d => d.data <= ds).reduce((s, d) => {
-    const kg = Number(d.quantidadeKg) || 0;
-    const peso = Number(d.pesoMedio || d.gramatura || 0);
-    return (kg > 0 && peso > 0) ? s + kg / (peso / 1000) : s;
-  }, 0);
-  const diasArr = bios.map(b => diaDe(b.data));
-  const dias = [], peso = [], cresc = [], biomassa = [], fca = [], racaoAcum = [], obs = [], datas = [];
-  bios.forEach((b, i) => {
-    const racAcum = _consumoAcumuladoCicloAte(racoesSorted, b.data);
-    const dia = diasArr[i];
-    const restante = Math.max(0, popNum - qtdDespescadaAte(b.data));
-    const bm = restante * b.gramatura / 1000; // biomassa em pé estimada na data
-    datas.push(formatarData(b.data));
-    dias.push(dia);
-    peso.push(Number(b.gramatura));
-    cresc.push(i > 0 ? Number((b.gramatura - bios[i - 1].gramatura).toFixed(2)) : null);
-    biomassa.push(Number(bm.toFixed(1)));
-    fca.push(Number((bm > 0 ? racAcum / bm : 0).toFixed(2)));
-    racaoAcum.push(Number(racAcum.toFixed(1)));
-    // Ganho médio por dia no intervalo entre as duas biometrias. Normaliza o
-    // crescimento quando as pesagens não são igualmente espaçadas — e, ao
-    // contrário de g/semana, não repete a coluna de crescimento quando as
-    // biometrias são semanais.
-    if (i === 0) {
-      obs.push("—");
-    } else {
-      const dDias = dia - diasArr[i - 1];
-      const dPeso = b.gramatura - bios[i - 1].gramatura;
-      obs.push(dDias > 0 ? `${(dPeso / dDias).toFixed(2).replace(".", ",")}` : "—");
-    }
-  });
-  // ── Conversão alimentar ao longo do ciclo ────────────────────────────────
-  // Base: a sobrevivência FINAL, aplicada como constante desde o início. Não é
-  // possível saber quando os animais morreram, e supor uma mortalidade
-  // progressiva seria pior: o "ganho de biomassa" de cada período passaria a
-  // embutir a morte inventada pela hipótese, inflando o FCA do fim do ciclo e
-  // fazendo parecer que a conversão piorou quando talvez só tenha morrido
-  // camarão. Com a sobrevivência fixa, o ganho vem apenas do peso subindo —
-  // então o FCA do período mede conversão, que é o que se quer diagnosticar.
-  // O último ponto usa a despesca final (dado real), e nele o FCA acumulado
-  // cai exatamente sobre o FCA do relatório.
-  const sobrFinal = (Number(ciclo.sobrevivencia) || 0) / 100;
 
-  // Biomassa estimada em cada biometria, pela MESMA base do FCA acima
-  // (sobrevivência final aplicada como constante): vivos × peso médio.
-  // Alimenta o gráfico "Biomassa × Ração consumida".
-  const biomassaEst = bios.map(b => {
-    if (!(sobrFinal > 0) || !(popNum > 0)) return null;
-    const vivos = Math.max(0, popNum * sobrFinal - qtdDespescadaAte(b.data));
-    return Number((vivos * (Number(b.gramatura) || 0) / 1000).toFixed(1));
-  });
 
-  const fcaDias = [], fcaAcum = [], fcaPeriodo = [];
-  if (sobrFinal > 0 && popNum > 0) {
-    const pontos = bios.map((b, i) => ({ data: b.data, dia: diasArr[i], peso: Number(b.gramatura) }));
-    if (ciclo.dataEncerramento && Number(ciclo.pesoFinal) > 0) {
-      pontos.push({ data: ciclo.dataEncerramento, dia: diaDe(ciclo.dataEncerramento), peso: Number(ciclo.pesoFinal), fim: true });
-    }
-    let antRac = null, antProd = null;
-    for (const pt of pontos) {
-      const kgDespescado = despescasSorted.filter(d => d.data <= pt.data)
-        .reduce((s, d) => s + (Number(d.quantidadeKg) || 0), 0);
-      // Vivos = povoado × sobrevivência final, menos os que já saíram nas parciais
-      const vivos = Math.max(0, popNum * sobrFinal - qtdDespescadaAte(pt.data));
-      // Produzido = o que está na água + o que já saiu (também foi produzido)
-      const produzido = pt.fim ? producaoTotal : (vivos * pt.peso / 1000 + kgDespescado);
-      const rac = _consumoAcumuladoCicloAte(racoesSorted, pt.data);
-      if (produzido <= 0) continue;
-      fcaDias.push(pt.dia);
-      fcaAcum.push(Number((rac / produzido).toFixed(2)));
-      const dRac = antRac === null ? null : rac - antRac;
-      const dProd = antProd === null ? null : produzido - antProd;
-      // Sem ração no período (ou sem ganho de biomassa) não há conversão a
-      // medir: vira lacuna no gráfico, não um zero que pareceria um tombo.
-      fcaPeriodo.push((dProd > 0 && dRac > 0) ? Number((dRac / dProd).toFixed(2)) : null);
-      antRac = rac; antProd = produzido;
-    }
-  }
-
-  return { bios, dias, peso, cresc, biomassa, biomassaEst, fca, racaoAcum, obs, datas, popNum, producaoTotal,
-           fcaDias, fcaAcum, fcaPeriodo };
-}
 
 function _renderGraficosCiclo(serie) {
   if (typeof Chart === "undefined" || !serie.dias.length) return;

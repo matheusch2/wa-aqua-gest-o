@@ -597,6 +597,32 @@ test("Chromium: atualização troca o cache e preserva os formatadores globais o
         "a projeção responde offline, usando o calendário do módulo de datas");
       assert.equal(proj[4], 2, "o crescimento medido também");
       assert.equal(proj[5], null, "e continua recusando ganho negativo como sugestão");
+
+      const ind = await p.evaluate(async () => {
+        const doc = new DOMParser().parseFromString(await (await fetch("/app/index.html")).text(),"text/html");
+        const src = Array.from(doc.querySelectorAll("script[src]"), e=>e.getAttribute("src"));
+        const i = src.findIndex(x=>x.startsWith("js/indicadores-ciclo.js?"));
+        if (i < 0 || i >= src.findIndex(x=>x.startsWith("script.js?"))) throw Error("ordem dos indicadores");
+        // Depende do consumo acumulado e do calendário: os dois antes dele.
+        for (const dep of ["js/consumo-racao.js", "js/datas-locais.js"]) {
+          const d = src.findIndex(x=>x.startsWith(dep + "?"));
+          if (d < 0 || d > i) throw Error(dep + " precisa vir antes de indicadores-ciclo.js");
+        }
+        const el=document.createElement("script");
+        const pronto=new Promise((ok,erro)=>{el.onload=ok;el.onerror=erro;});
+        el.src="/app/"+src[i]; document.head.append(el); await pronto;
+        const ciclo = { dataPovoamento:"2026-03-01", totalPovoado:"100000", producaoTotal:0,
+          biometrias:[{data:"2026-03-08",gramatura:2},{data:"2026-03-22",gramatura:6}],
+          racoes:[{data:"2026-03-05",racao:10},{data:"2026-03-15",racao:30}], despescas:[] };
+        const s = _seriesCiclo(ciclo);
+        const f = _indicadoresEncerramento({despescaParcial:200, producaoFinal:1000,
+          pesoFinal:12, racaoConsumida:1500, despescas:[{quantidadeKg:200,pesoMedio:10}],
+          tamanho:"2", totalPovoado:"100000"});
+        return [s.peso.length, s.racaoAcum[1], s.cresc[0], _crescSemanalCiclo(ciclo),
+                f.producaoTotal, f.fca, f.produtividade];
+      });
+      assert.deepEqual(ind, [2, 40, null, 2, 1200, 1500/1200, 600],
+        "a série, o crescimento do ciclo e o fechamento respondem offline");
       assert.deepEqual(datas.slice(0,2), ["29/02/2024", "2027-01-01"]);
       assert.equal(datas[2], 5, "_parseDataLocal aceita Date e preserva o dia");
       assert.equal(datas[3], 0, "e devolve à meia-noite local");
