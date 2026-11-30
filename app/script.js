@@ -1284,7 +1284,7 @@ async function abrirConfiguracoes() {
       <div id="cfg-sair-confirm" class="cfg-sair-confirm" style="display:none">
         <p>Deseja realmente sair da sua conta?</p>
         <div class="cfg-sair-botoes">
-          <button class="cfg-sair-cancelar" onclick="document.getElementById('cfg-sair-confirm').style.display='none'">Cancelar</button>
+          <button class="cfg-sair-cancelar" onclick="_cfgConfirmar(null)">Cancelar</button>
           <button class="cfg-sair-confirmar" onclick="sairUsuario(this)">Sim, sair</button>
         </div>
       </div>
@@ -1297,7 +1297,7 @@ async function abrirConfiguracoes() {
         <input type="text" id="cfg-excluir-input" autocomplete="off" autocapitalize="characters"
                style="width:100%;margin-top:6px;border:1.5px solid #fca5a5;border-radius:10px;padding:10px;font-size:15px;text-align:center;outline:none">
         <div class="cfg-sair-botoes" style="margin-top:10px">
-          <button class="cfg-sair-cancelar" onclick="document.getElementById('cfg-excluir-confirm').style.display='none'">Cancelar</button>
+          <button class="cfg-sair-cancelar" onclick="_cfgConfirmar(null)">Cancelar</button>
           <button class="cfg-sair-confirmar" onclick="excluirMinhaConta(this)">Excluir tudo</button>
         </div>
       </div>
@@ -1328,20 +1328,58 @@ async function abrirConfiguracoes() {
   _zapAtualizarLinha();
 }
 
+/* ═══ UM PAINEL DE CONFIRMAÇÃO POR VEZ ══════════════════════════════════════
+   Eram dois interruptores independentes, cada um olhando só o seu próprio
+   painel. Nenhum dos dois sabia do outro, então abrir a saída não fechava a
+   exclusão e vice-versa: os dois ficavam no ar juntos, com "Sim, sair" e
+   "Excluir tudo" encostados um no outro na tela do celular.
+
+   E o campo EXCLUIR não era limpo ao fechar. Quem digitava a palavra, desistia
+   no Cancelar e depois reabria o painel encontrava o campo JÁ PREENCHIDO — a
+   um toque de apagar a conta e todos os dados, sem ter escrito nada naquela
+   abertura. Medido em Chromium, não suposto.
+
+   Agora um só lugar decide: abre o painel pedido, fecha o outro, e zera o
+   campo sempre que o painel de exclusão sai do ar. `null` fecha os dois, que é
+   o que o Cancelar dos dois lados usa.
+
+   Não há limpeza a fazer no "Voltar" nem ao reabrir as Configurações:
+   voltarMenuGestao() esvazia o #area-gestao e abrirConfiguracoes() redesenha a
+   tela inteira, então os painéis renascem fechados e o campo vazio. Conferido
+   no navegador e preso por teste, em vez de código que não faria nada.
+═══════════════════════════════════════════════════════════════════════════ */
+
+function _cfgConfirmar(qual) {
+  const sair = document.getElementById("cfg-sair-confirm");
+  const excluir = document.getElementById("cfg-excluir-confirm");
+  const inp = document.getElementById("cfg-excluir-input");
+  // Continua interruptor: tocar de novo no mesmo botão fecha o painel.
+  const fechado = (el) => !el || el.style.display === "none";
+  const abrirSair = qual === "sair" && fechado(sair);
+  const abrirExcluir = qual === "excluir" && fechado(excluir);
+  if (sair) sair.style.display = abrirSair ? "block" : "none";
+  if (excluir) excluir.style.display = abrirExcluir ? "block" : "none";
+  // A palavra vale para a abertura em que foi digitada, e só para ela.
+  if (inp && !abrirExcluir) inp.value = "";
+}
+
 function confirmarSairConta() {
-  const el = document.getElementById("cfg-sair-confirm");
-  if (el) el.style.display = el.style.display === "none" ? "block" : "none";
+  _cfgConfirmar("sair");
 }
 
 function confirmarExcluirConta() {
-  const el = document.getElementById("cfg-excluir-confirm");
-  if (el) el.style.display = el.style.display === "none" ? "block" : "none";
+  _cfgConfirmar("excluir");
 }
 
 // Exclusão da própria conta: apaga todos os dados no servidor (Edge Function
 // excluir-conta, com service role) e encerra a sessão.
 async function excluirMinhaConta(botao) {
   if (botao && botao.disabled) return;
+  // Confirmação explícita: o painel tem de estar no ar. É o segundo cadeado de
+  // uma operação sem volta — o primeiro é a palavra, e o campo é zerado toda
+  // vez que o painel fecha, então a palavra não atravessa aberturas.
+  const painel = document.getElementById("cfg-excluir-confirm");
+  if (!painel || painel.style.display === "none") return;
   const inp = document.getElementById("cfg-excluir-input");
   if (!inp || inp.value.trim().toUpperCase() !== "EXCLUIR") {
     _toastErro('Digite EXCLUIR no campo para confirmar.');
