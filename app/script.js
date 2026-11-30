@@ -16209,16 +16209,7 @@ async function buscarAtualizacaoManual(botao) {
 
 
 /* Resultado entre biometrias: cenários, sem alterar dados do cultivo. */
-function _semanaCenario(n, sobrevivencia, p1, p2, racaoAntes, racaoPeriodo, preco1, preco2, custo) {
-  const vivos = n * sobrevivencia / 100;
-  const b1 = vivos * p1 / 1000, b2 = vivos * p2 / 1000;
-  const ganho = b2 - b1;
-  const anterior = b1 > 0 ? racaoAntes / b1 : null;
-  const atual = b2 > 0 ? (racaoAntes + racaoPeriodo) / b2 : null;
-  return { b1, b2, ganho, anterior, atual,
-    semanal: ganho > 0 ? racaoPeriodo / ganho : null,
-    resultado: preco1 !== null && preco2 !== null && custo !== null ? b2 * preco2 - b1 * preco1 - custo : null };
-}
+
 function _semanaPreco(peso, itens) {
   const lista = itens.slice().sort((a,b) => Number(a.gramas)-Number(b.gramas));
   if (!lista.length || peso < Number(lista[0].gramas) || peso > Number(lista[lista.length-1].gramas)) return null;
@@ -16245,9 +16236,7 @@ function _semanaCustos(v, d1, d2) {
   return _custosCicloAtivo({...v,custos},v.cicloId,inicio,d2);
 }
 
-function _semanaVariacaoFca(anterior, atual) {
-  return anterior>0 && Number.isFinite(atual) ? (atual/anterior-1)*100 : null;
-}
+
 
 function abrirResultadoSemana(index) {
   const v = viveiros[index]; if (!v) return;
