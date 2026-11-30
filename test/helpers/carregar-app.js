@@ -73,7 +73,9 @@ vm.createContext(sandbox);
 // escopo do script, entao enxerga tanto "function" quanto "const".
 const NOMES = [
   "_obterTaxa", "_calcularBiomassa", "_crescSemanalSerie", "_semanaBiometrias", "_semanaCenario", "_semanaVariacaoFca", "_simFutProjecao", "_simFutCrescMedido",
-  "_simFutInicioOferta", "_simFutSemanasOferta", "_crescSemanalCiclo", "_indicadoresEncerramento", "_consumoUltimoDia", "_consumoAcumuladoCicloAte", "_consumoEntreBiometrias", "_racaoPorSemana",
+  "_simFutInicioOferta", "_simFutSemanasOferta", "_crescSemanalCiclo", "_indicadoresEncerramento",
+  "_custosManuaisDoCiclo", "_custoFixoValeNaData", "_custoFixoCatLabel", "_ehCustoRacao",
+  "_semAcento", "_consumoUltimoDia", "_consumoAcumuladoCicloAte", "_consumoEntreBiometrias", "_racaoPorSemana",
   "_ultimaRacaoData", "_proximoDiaRacao", "_simFutRacaoPorDia",
   "parseDecimalBR", "parseMoedaBR", "_numeroMoedaBR",
   "_tamanhoHa", "_fmtHa", "formatarNumeroBR", "fmtG",
@@ -100,6 +102,7 @@ vm.runInContext(fs.readFileSync(path.join(__dirname,"../../app/js/crescimento.js
 vm.runInContext(fs.readFileSync(path.join(__dirname,"../../app/js/conversao-alimentar.js"),"utf8"), sandbox);
 vm.runInContext(fs.readFileSync(path.join(__dirname,"../../app/js/projecoes.js"),"utf8"), sandbox);
 vm.runInContext(fs.readFileSync(path.join(__dirname,"../../app/js/indicadores-ciclo.js"),"utf8"), sandbox);
+vm.runInContext(fs.readFileSync(path.join(__dirname,"../../app/js/custos.js"),"utf8"), sandbox);
 vm.runInContext(src + epilogo, sandbox, { filename: "app/script.js" });
 
 module.exports = sandbox.__TESTE__;

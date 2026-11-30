@@ -612,3 +612,78 @@ sair — a última função zootécnica bloqueada por motivo que **não** é DOM
 Depois dela, o que resta é interface: as telas só saem do script quando os
 atributos `onclick` virarem delegação de eventos, e isso é a tarefa separada
 descrita em [Para onde vai o JavaScript](#para-onde-vai-o-javascript-módulos-es).
+
+### Custos de produção (Fase 3.5.1)
+
+`app/js/custos.js` leva nove funções que respondem a partir dos argumentos:
+`_custosManuaisDoCiclo`, `_custoFixoValeNaData`, `_custoFixoCatLabel`,
+`_ehCustoRacao`, `_ratearIgual`, `_custoRacaoEstimado`, `_semAcento`,
+`_normNomeCusto` e `_melhorRotulo`. Corpos movidos linha por linha.
+
+#### Três critérios que parecem detalhe e são regra
+
+1. **`_custosManuaisDoCiclo` casa pelo `cicloId` quando AMBOS os lados têm**;
+   só cai na janela de datas para lançamento legado, sem id. É a correção de
+   uma regressão real: o backfill deu `cicloId` a lançamentos antigos, e a
+   janela sozinha trazia custo de ciclo encerrado para o ciclo novo. Inverter
+   a ordem reintroduz o defeito.
+2. **`_custoFixoValeNaData` trata "sem data de fim" e `ativo === false` como
+   casos distintos.** O segundo é registro anterior ao campo de vigência.
+   Juntar os dois apagaria a diferença.
+3. **`_ratearIgual` e `_custoRacaoEstimado` devolvem `null`, não zero**, quando
+   não há o que ratear ou estimar. Zero diria "custou nada", e a tela
+   distingue os dois.
+
+A janela de datas é **inclusiva nas duas pontas**. Nada no módulo arredonda:
+o valor sai cru e quem formata é a tela.
+
+#### A cadeia de rateio NÃO veio, e o motivo é diferente dos anteriores
+
+`_custoFixoRateado` → `_custoFixoRateadoPorItem` → `_rateioFixoDia`,
+`_viveirosAtivosNaData`, `_viveiroPausadoEm`.
+
+Essa cadeia lê duas variáveis de **estado** do aplicativo — `custosFixos` (24
+referências no script) e `viveiros` — e não apenas chama funções. Nas fases
+anteriores, o que prendia um módulo eram **funções** que ainda moravam no
+script, e bastou movê-las. Aqui é diferente: um módulo que lê estado global
+passa a depender do ciclo de vida do app, que é outra coisa.
+
+Tirar a cadeia exigiria passar `custosFixos` e `viveiros` por parâmetro em 8,
+4, 5 e 6 pontos de chamada. É uma mudança de assinatura ampla, não uma
+extração — e não cabia nesta fase.
+
+#### Consequência: `_simularDadosViveiro` continua no script
+
+Ela depende de `_custosCicloAtivo`, que depende da cadeia de rateio. **As
+dependências não foram resolvidas**, então a função não se moveu. Segue como
+a última função zootécnica bloqueada por motivo que não é DOM — agora com o
+bloqueio localizado com precisão: é o acesso a estado global no rateio.
+
+### Pendência de cobertura registrada
+
+**`salvarEncerramentoCiclo` não tem teste funcional.** São 209 linhas que
+leem cinco campos do formulário, validam, calculam e gravam por RPC atômica —
+a operação mais consequente do aplicativo, e a única sem rede de proteção.
+
+O que existe hoje: a guarda estática criada na fase 3.4.7, que lê o
+código-fonte e confere que os quatro indicadores vêm mesmo de
+`_indicadoresEncerramento`. Ela protege a fiação da extração, **não** a
+operação: validações, payload e a chamada à RPC seguem sem teste.
+
+Cobrir exigiria um dublê do `supabaseClient` que registre a chamada a
+`encerrar_ciclo` e o payload, no mesmo molde do banco falso do webhook em
+`test/helpers/webhook-banco-falso.mts`. É trabalho de uma fase própria.
+
+### Mapa para a próxima fase — precificação
+
+| função | depende de | risco |
+|---|---|---|
+| `_precosFrescos(linhas, hojeYmd, validadeDias)` | só a constante `PRECOS_VALIDADE_DIAS` | **baixo** — levar a constante junto |
+| `_precoGramaDoLancamento(grupo, prod)` | nada | **baixo** |
+| `_semanaPreco(peso, itens)` | nada | **baixo** |
+| `_precoEdicaoRacao(racaoAtual, novoTipo)` | `_racaoDerivada` | baixo, se for junto |
+| `_precoKgRacao(r)` | a global `tiposRacao` | **médio** — mesmo caso do rateio |
+
+Quatro das cinco são puras. `_precoKgRacao` lê estado global, como o rateio
+dos custos fixos — e as duas juntas desenham o limite atual da modularização:
+**o que falta extrair não está preso a funções, está preso a estado.**
