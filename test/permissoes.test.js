@@ -77,6 +77,7 @@ function carregar() {
   vm.runInContext(fs.readFileSync(path.join(RAIZ, "app/js/crescimento.js"), "utf8"), ctx, { filename: "app/js/crescimento.js" });
   vm.runInContext(fs.readFileSync(path.join(RAIZ, "app/js/conversao-alimentar.js"), "utf8"), ctx, { filename: "app/js/conversao-alimentar.js" });
   vm.runInContext(fs.readFileSync(path.join(RAIZ, "app/js/projecoes.js"), "utf8"), ctx, { filename: "app/js/projecoes.js" });
+  vm.runInContext(fs.readFileSync(path.join(RAIZ, "app/js/indicadores-ciclo.js"), "utf8"), ctx, { filename: "app/js/indicadores-ciclo.js" });
   vm.runInContext(FONTE, ctx, { filename: "app/script.js" });
   vm.runInContext("_toastErro = (m) => { __avisos.push(m); };", ctx);
   return { run: (codigo) => vm.runInContext(codigo, ctx), avisos };

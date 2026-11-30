@@ -516,3 +516,99 @@ Ao mexer em `_seriesCiclo`, preservar: as duas divisões de FCA que ela
 carrega (`racAcum / bm` e `rac / produzido`), o `toFixed(2)` aplicado **dentro
 do array** — e não só na saída, como em `abrirViveiro` — e o último ponto da
 série, que usa a produção real em vez da estimada.
+
+### Indicadores de ciclo (Fase 3.4.7)
+
+`app/js/indicadores-ciclo.js` leva `_seriesCiclo`, `_crescSemanalCiclo` e
+`_indicadoresEncerramento`. Depende de `js/consumo-racao.js` e
+`js/datas-locais.js`; o teste em Chromium recusa o HTML se qualquer um dos
+dois vier depois.
+
+`_crescSemanalCiclo` estava presa desde a fase 3.4.4, por depender de
+`_seriesCiclo`. Saíram juntas.
+
+#### O que a série é
+
+Um ponto por **biometria**, na ordem das datas. Não é série temporal regular:
+os intervalos são os que o produtor mediu. Carrega **duas das oito divisões de
+FCA** — `racAcum / bm` (biomassa em pé) e `rac / produzido` (produção, com
+parciais). A segunda existe porque, depois de uma despesca parcial, a biomassa
+em pé cai mas a produção não, e o índice da primeira subiria sem o camarão ter
+convertido pior.
+
+**Arredonda dentro do array**, ao contrário de `abrirViveiro`, que formata só
+na saída. **O último ponto usa a produção real** quando o ciclo foi encerrado —
+é o único ponto que não é inferência.
+
+#### As 209 linhas de `salvarEncerramentoCiclo`, mapeadas
+
+| natureza | onde | o que é |
+|---|---|---|
+| **DOM** | 7 linhas, no início | lê os cinco campos do formulário e o elemento de erro |
+| **Validações** | ~15 linhas | data, produção e peso positivos; trava contra duplo toque |
+| **Cálculo** | 19 linhas contíguas | produção total, FCA, produtividade e sobrevivência |
+| **Gravação** | 2 chamadas | payload do ciclo e a RPC atômica `encerrar_ciclo` |
+| **Resto** | comentários e montagem de payload | |
+
+**Só o bloco de cálculo saiu**, virando `_indicadoresEncerramento`. A
+operação de encerramento não foi tocada: validações, payload e a RPC atômica
+seguem iguais, inclusive a idempotência por `ciclo_id`.
+
+A substituição foi mecânica — as fórmulas vieram linha por linha. Como
+`salvarEncerramentoCiclo` **não tem teste** (escreve no banco por RPC), há uma
+guarda específica que lê o código-fonte e confere que os quatro nomes saem
+mesmo da função extraída. Sem ela, renomear um campo de um lado só faria o
+encerramento gravar `undefined` no relatório, sem erro nenhum.
+
+**Não extraído:** validações e DOM ficam onde estão. Separá-los exigiria mudar
+a ordem das checagens, e a ordem é o que garante que nada é gravado antes de
+tudo ser validado.
+
+## Balanço da modularização zootécnica (fases 3.1 a 3.4.7)
+
+| módulo | linhas | funções | depende de |
+|---|---:|---:|---|
+| `numeros-br.js` | 57 | 6 | — |
+| `datas-locais.js` | 73 | 8 | — |
+| `consumo-racao.js` | 110 | 7 | datas-locais |
+| `taxa-arracoamento.js` | 31 | 1 | — |
+| `biomassa.js` | 36 | 1 | taxa-arracoamento |
+| `crescimento.js` | 36 | 2 | — |
+| `conversao-alimentar.js` | 48 | 2 | — |
+| `projecoes.js` | 109 | 4 | datas-locais |
+| `indicadores-ciclo.js` | 173 | 3 | consumo-racao, datas-locais |
+| **total** | **673** | **34** | |
+
+`app/script.js` saiu de **16.562** linhas (na `main`) para **16.175**. A
+diferença é menor que as 673 dos módulos porque cada extração levou junto os
+comentários que explicam a conta, e os módulos ganharam cabeçalhos novos — o
+que saiu do script é código, o que entrou nos módulos é código **mais** a
+explicação de por que ele é daquele jeito.
+
+Testes: **366 → 389**, zero falhas, zero ignorados.
+
+### Dependências remanescentes
+
+Nenhum módulo depende do `app/script.js`. A ordem de carga em
+`app/index.html` é a ordem de dependência, e três testes a verificam.
+
+O que **ainda** prende funções zootécnicas ao script principal:
+
+| função | prende por |
+|---|---|
+| `_simularDadosViveiro` | `_custosCicloAtivo` — domínio de **custos** |
+| `_simFutGSem` | DOM (`_ajudaBtn`, `_ajudaToggle`) |
+| `abrirViveiro`, `verCurvaCrescimento` | são telas: montam HTML e leem o estado global |
+| `salvarEncerramentoCiclo` | validações e gravação, por desenho |
+
+### Próxima etapa recomendada: custos
+
+É a única fronteira que ainda divide um domínio ao meio. `_custosCicloAtivo`,
+`_custosManuaisDoCiclo`, `_custoFixoRateado`, `_custoRacaoEstimado`,
+`_normNomeCusto`, `_melhorRotulo` e `_custoFixoCatLabel` já aparecem como
+funções puras no inventário, e são elas que impedem `_simularDadosViveiro` de
+sair — a última função zootécnica bloqueada por motivo que **não** é DOM.
+
+Depois dela, o que resta é interface: as telas só saem do script quando os
+atributos `onclick` virarem delegação de eventos, e isso é a tarefa separada
+descrita em [Para onde vai o JavaScript](#para-onde-vai-o-javascript-módulos-es).
