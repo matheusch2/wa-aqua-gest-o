@@ -1,0 +1,33 @@
+name: Validar confirmações das Configurações
+# O estado dos dois painéis mora no DOM, e o conserto é sobre quem fecha o quê
+# de quem. Só um navegador de verdade prova isso — e num viewport de celular,
+# que é onde os dois painéis se encostam.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - app/script.js
+      - app/index.html
+      - sw.js
+      - test/configuracoes-confirmacoes.test.js
+  push:
+    branches: [correcao/configuracoes-confirmacoes]
+permissions:
+  contents: read
+jobs:
+  chromium:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Suíte completa com Chromium real (viewport de celular)
+        run: |
+          npm ci
+          npm install --prefix "$RUNNER_TEMP/browser" playwright@1.56.1
+          "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install --with-deps chromium
+          export NODE_PATH="$RUNNER_TEMP/browser/node_modules"
+          node -e "require('playwright')"
+          npm test
