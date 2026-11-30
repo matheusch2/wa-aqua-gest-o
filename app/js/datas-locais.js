@@ -53,6 +53,21 @@ function _maAddDias(s, n) {
   const d = _maParse(s); d.setDate(d.getDate() + n); return _maYmd(d);
 }
 
+/* MOVIDAS DO script.js NA FASE 3.4.4. Corpos idênticos.
+ * _hojeLocal é o fim da janela de quase todo cálculo do app (58 chamadas) e
+ * _dataLocalISO é de quem ela depende. Vieram para cá para que o módulo de
+ * projeções, na fase seguinte, não precise alcançar o script principal. */
+function _dataLocalISO(d) {
+  const dt = (d instanceof Date) ? d : new Date(d);
+  if (isNaN(dt.getTime())) return "";
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+}
+
+// "Hoje" na data local — padrão dos formulários e fim das janelas de cálculo.
+function _hojeLocal() {
+  return _dataLocalISO(new Date());
+}
+
 Object.assign(globalThis, { formatarData, _maParse, _maYmd, _maAddDias,
-  _parseDataLocal, calcularDiasCultivo });
+  _parseDataLocal, calcularDiasCultivo, _dataLocalISO, _hojeLocal });
 })();

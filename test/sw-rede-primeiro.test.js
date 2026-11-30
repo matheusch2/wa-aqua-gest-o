@@ -534,6 +534,30 @@ test("Chromium: atualização troca o cache e preserva os formatadores globais o
       assert.equal(biomassa[0], 222222, "biomassa responde offline, com a taxa vinda do módulo anterior");
       assert.equal(biomassa[1], 88.888889);
       assert.equal(biomassa[2], null, "sem consumo, null — também offline");
+
+      const crescimento = await p.evaluate(async () => {
+        const doc = new DOMParser().parseFromString(await (await fetch("/app/index.html")).text(),"text/html");
+        const src = Array.from(doc.querySelectorAll("script[src]"), e=>e.getAttribute("src"));
+        const i = src.findIndex(x=>x.startsWith("js/crescimento.js?"));
+        if (i < 0 || i >= src.findIndex(x=>x.startsWith("script.js?"))) throw Error("ordem do crescimento");
+        const el=document.createElement("script");
+        const pronto=new Promise((ok,erro)=>{el.onload=ok;el.onerror=erro;});
+        el.src="/app/"+src[i]; document.head.append(el); await pronto;
+        return [
+          _crescSemanalSerie({dias:[1,15], peso:[5,9]}),
+          _crescSemanalSerie({dias:[1], peso:[5]}),
+          _semanaBiometrias([{data:"2026-03-01",gramatura:2},{data:"2026-03-08T07:00",gramatura:4}],
+                            "2026-03-01","2026-03-08")[1].gramatura,
+          // _hojeLocal e _dataLocalISO vieram para datas-locais.js nesta fase:
+          // o módulo de calendário já estava carregado acima.
+          _dataLocalISO(new Date(2026, 2, 5)), typeof _hojeLocal(),
+        ];
+      });
+      assert.equal(crescimento[0], 2, "crescimento semanal responde offline");
+      assert.equal(crescimento[1], null, "uma pesagem só continua devolvendo null");
+      assert.equal(crescimento[2], 4, "o par acha a pesagem gravada com hora");
+      assert.equal(crescimento[3], "2026-03-05", "_dataLocalISO veio para o módulo de datas");
+      assert.equal(crescimento[4], "string", "_hojeLocal também");
       assert.deepEqual(datas.slice(0,2), ["29/02/2024", "2027-01-01"]);
       assert.equal(datas[2], 5, "_parseDataLocal aceita Date e preserva o dia");
       assert.equal(datas[3], 0, "e devolve à meia-noite local");

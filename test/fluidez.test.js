@@ -53,6 +53,7 @@ function load() {
   run(fs.readFileSync(path.join(__dirname,"../app/js/consumo-racao.js"),"utf8"));
   run(fs.readFileSync(path.join(__dirname,"../app/js/taxa-arracoamento.js"),"utf8"));
   run(fs.readFileSync(path.join(__dirname,"../app/js/biomassa.js"),"utf8"));
+  run(fs.readFileSync(path.join(__dirname,"../app/js/crescimento.js"),"utf8"));
   run(source);
   run('_toastErro = msg => __errors.push(msg);');
   function painelAssinatura(){
@@ -1659,9 +1660,21 @@ test("script: o fluxo de assinatura só usa peças que existem",()=>{
   const alvo = doFluxo.map(n => corpoDaFuncao(source, n)).join("\n");
   const chamadas = [...alvo.matchAll(/\b(_[a-zA-Z][\w$]*|mostrar[A-Z][\w$]*|formatarNumeroBR|supabaseClient)\s*\(/g)]
     .map(m => m[1]);
+  /* O que o script pode chamar: o que ele declara MAIS o que os módulos de
+     app/js publicam. A modularização move funções para fora do script.js sem
+     mudar quem as chama — sem olhar os módulos, esta guarda acusaria toda
+     extração como "função inventada". Aconteceu na fase 3.4.4 com
+     _dataLocalISO. Os módulos são lidos do disco, não listados aqui, para a
+     guarda não precisar de manutenção a cada extração. */
+  const dirModulos = path.join(__dirname, "..", "app", "js");
+  const fonteModulos = fs.readdirSync(dirModulos)
+    .filter((f) => f.endsWith(".js"))
+    .map((f) => fs.readFileSync(path.join(dirModulos, f), "utf8"))
+    .join("\n");
   const declaradas = new Set([
     ...[...source.matchAll(/^(?:async )?function ([A-Za-z_$][\w$]*)/gm)].map(m => m[1]),
     ...[...source.matchAll(/^(?:const|let|var) ([A-Za-z_$][\w$]*)\s*=/gm)].map(m => m[1]),
+    ...[...fonteModulos.matchAll(/^(?:async )?function ([A-Za-z_$][\w$]*)/gm)].map(m => m[1]),
   ]);
   const inventadas = [...new Set(chamadas)].filter(n => !declaradas.has(n));
   assert.deepEqual(inventadas, [],

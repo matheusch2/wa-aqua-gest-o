@@ -1880,16 +1880,9 @@ function _attr(s) {
 // Formata um Date como "AAAA-MM-DD" no fuso LOCAL do aparelho.
 // Não use toISOString() para isso: ela converte para UTC, e às 21h de Brasília
 // já é o dia seguinte lá — o lançamento cairia na data errada.
-function _dataLocalISO(d) {
-  const dt = (d instanceof Date) ? d : new Date(d);
-  if (isNaN(dt.getTime())) return "";
-  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
-}
 
-// "Hoje" na data local — padrão dos formulários e fim das janelas de cálculo.
-function _hojeLocal() {
-  return _dataLocalISO(new Date());
-}
+
+
 
 function _compararViveirosPorNome(a, b) {
   const numA = parseInt(a.nome.replace(/\D/g, "")) || 0;
@@ -12044,13 +12037,7 @@ function _diasOcupado(ciclo) {
     : (Number(ciclo.diasCultivo) || 0);
 }
 
-function _crescSemanalSerie(s) {
-  const n = ((s && s.peso) || []).length;
-  if (n < 2) return null;
-  const dDias = s.dias[n - 1] - s.dias[0];
-  if (!(dDias > 0)) return null;
-  return (s.peso[n - 1] - s.peso[0]) / dDias * 7;
-}
+
 
 function _crescSemanalCiclo(ciclo) {
   return _crescSemanalSerie(_seriesCiclo(ciclo));
@@ -16261,12 +16248,7 @@ function _semanaCustos(v, d1, d2) {
 function _semanaVariacaoFca(anterior, atual) {
   return anterior>0 && Number.isFinite(atual) ? (atual/anterior-1)*100 : null;
 }
-function _semanaBiometrias(bios, inicio, fim) {
-  if(!inicio || !fim || inicio>=fim) return null;
-  const b1=bios.find(b=>String(b.data).slice(0,10)===inicio);
-  const b2=bios.find(b=>String(b.data).slice(0,10)===fim);
-  return b1&&b2 ? [b1,b2] : null;
-}
+
 function abrirResultadoSemana(index) {
   const v = viveiros[index]; if (!v) return;
   esconderMenu();
