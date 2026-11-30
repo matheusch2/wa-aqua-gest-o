@@ -576,6 +576,27 @@ test("Chromium: atualização troca o cache e preserva os formatadores globais o
         "as três divisões respondem offline, cada uma com seu denominador");
       assert.equal(fca[5], null, "ganho zero continua sem índice de período, offline");
       assert.ok(Number.isFinite(fca[6]), "a variação percentual encadeia");
+
+      const proj = await p.evaluate(async () => {
+        const doc = new DOMParser().parseFromString(await (await fetch("/app/index.html")).text(),"text/html");
+        const src = Array.from(doc.querySelectorAll("script[src]"), e=>e.getAttribute("src"));
+        const i = src.findIndex(x=>x.startsWith("js/projecoes.js?"));
+        if (i < 0 || i >= src.findIndex(x=>x.startsWith("script.js?"))) throw Error("ordem das projeções");
+        const d = src.findIndex(x=>x.startsWith("js/datas-locais.js?"));
+        if (d < 0 || d > i) throw Error("datas-locais.js precisa vir antes de projecoes.js");
+        const el=document.createElement("script");
+        const pronto=new Promise((ok,erro)=>{el.onload=ok;el.onerror=erro;});
+        el.src="/app/"+src[i]; document.head.append(el); await pronto;
+        const onte = _maAddDias(_hojeLocal(), -10);
+        const r = _simFutProjecao({biometrias:[{data:onte,gramatura:7}]}, 20, 7);
+        return [r.diasDesdeBio, r.pesoHoje, r.diasFalta, r.semanas,
+                _simFutCrescMedido({biometrias:[{data:"2026-03-01",gramatura:5},{data:"2026-03-15",gramatura:9}]}),
+                _simFutCrescMedido({biometrias:[{data:"2026-03-01",gramatura:9},{data:"2026-03-15",gramatura:5}]})];
+      });
+      assert.deepEqual(proj.slice(0,4), [10, 17, 3, 1],
+        "a projeção responde offline, usando o calendário do módulo de datas");
+      assert.equal(proj[4], 2, "o crescimento medido também");
+      assert.equal(proj[5], null, "e continua recusando ganho negativo como sugestão");
       assert.deepEqual(datas.slice(0,2), ["29/02/2024", "2027-01-01"]);
       assert.equal(datas[2], 5, "_parseDataLocal aceita Date e preserva o dia");
       assert.equal(datas[3], 0, "e devolve à meia-noite local");
