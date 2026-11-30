@@ -1879,7 +1879,68 @@ function formatarMoedaBlur(input) {
   input.value = n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-function _formatarMoedaInput(input) {
+// Decimal no padrão brasileiro SEM forçar casas: 25, 0,5, 0,125. Serve para
+// peso e quantidade, que não são dinheiro — formatarMoedaBlur força duas casas
+// e transformava 0,125 kg (125 g) em 0,13 kg, apesar de a coluna peso_kg
+// guardar três. O resultado volta a ser lido por parseDecimalBR, que entende a
+// vírgula; por isso o que o sistema preenche sai sempre com vírgula, nunca com
+// ponto.
+function _fmtDecimalBR(v) {
+  const n = Number(v);
+  if (v === null || v === undefined || v === "" || !Number.isFinite(n)) return "";
+  return n.toLocaleString("pt-BR", { maximumFractionDigits: 3 });
+}
+
+// Blur dos campos de peso e de quantidade. Mesmo papel de formatarMoedaBlur —
+// mostrar a correção antes de salvar — mas sem as duas casas de dinheiro.
+function _formatarDecimalBlur(input) {
+  const v = input.value.trim();
+  if (!v) return;
+  const n = parseDecimalBR(v);
+  if (!Number.isFinite(n)) { input.value = ""; return; }
+  input.value = _fmtDecimalBR(n);
+}
+
+/* ═══ O PONTO QUE A PESSOA DIGITA ═══════════════════════════════════════════
+   Esta máscara apagava o ponto junto com o resto (`[^\d,]`). Num teclado de
+   celular em inglês, e no teclado numérico do computador, a tecla decimal
+   manda PONTO: "0.13" virava "013" e o blur formatava R$ 13,00. Cem vezes o
+   valor, sem erro na tela e sem aviso — 13,00/kg é preço plausível, então nem
+   a conferência de cadastro reclamava. Foi o que impedia o produtor de
+   cadastrar insumo abaixo de R$ 1,00.
+
+   _numeroMoedaBR já sabe decidir: um ponto só, seguido de 1 ou 2 dígitos, é
+   decimal; o resto é milhar. Essa regra nasceu contra exatamente este erro de
+   100x — mas a máscara apagava o ponto ANTES de ele chegar lá, e a deixava
+   morta em todos os campos mascarados.
+
+   O conserto é não decidir no meio da digitação. Enquanto houver no campo um
+   ponto que a PESSOA digitou, a máscara para de agrupar milhar e deixa o
+   número como está; quem decide é o blur, pela regra de 1 ou 2 casas. Assim
+   "0.13" chega como 0,13 e "1.000" continua chegando como mil.
+═══════════════════════════════════════════════════════════════════════════ */
+
+function _formatarMoedaInput(input, evento) {
+  if (evento && evento.inputType === "insertFromPaste") {
+    // Colado de orçamento ou de nota: a pessoa não escolheu separador nenhum.
+    // A regra do _numeroMoedaBR resolve "250.75" e "1.000", então normaliza
+    // aqui e segue para a máscara já em pt-BR.
+    const n = _numeroMoedaBR(input.value);
+    input.value = n === null ? "" : String(n).replace(".", ",");
+    delete input.dataset.pontoDigitado;
+  } else if (evento && evento.data === "." && !input.value.includes(",")) {
+    // Só marca quando ainda não há vírgula: com vírgula no campo o decimal já
+    // foi escolhido, e aí o ponto é milhar e sai no `replace` de sempre.
+    input.dataset.pontoDigitado = "1";
+  }
+
+  if (input.dataset.pontoDigitado) {
+    const partes = input.value.replace(/[^\d.]/g, "").split(".");
+    input.value = partes.length > 1 ? partes[0] + "." + partes.slice(1).join("") : partes[0];
+    if (!input.value.includes(".")) delete input.dataset.pontoDigitado;
+    return;   // sem agrupar e sem mexer no cursor: nada foi inserido
+  }
+
   const pos = input.selectionStart;
   const oldLen = input.value.length;
   let v = input.value.replace(/[^\d,]/g, "");
@@ -1895,7 +1956,7 @@ function _formatarMoedaInput(input) {
 function _attachFormatacao(input) {
   if (input._fmtAtached) return;
   input._fmtAtached = true;
-  input.addEventListener("input", () => _formatarMoedaInput(input));
+  input.addEventListener("input", (e) => _formatarMoedaInput(input, e));
   input.addEventListener("blur", () => formatarMoedaBlur(input));
 }
 
@@ -13520,7 +13581,10 @@ function abrirCadastrarProduto() {
             <label>Peso do saco / embalagem</label>
           </div>
           <div class="campo-input-unidade">
-            <input type="text" inputmode="decimal" id="pesoKgProduto" placeholder="Ex: 25" oninput="calcularPreviaKg()">
+            <!-- sem-mascara: peso não é dinheiro. A máscara de milhar apagava
+                 o ponto ("0.5" virava 5 kg) e o blur de dinheiro forçava duas
+                 casas ("0,125" virava 0,13). -->
+            <input type="text" inputmode="decimal" class="sem-mascara" id="pesoKgProduto" placeholder="Ex: 25" oninput="calcularPreviaKg()" onblur="_formatarDecimalBlur(this); calcularPreviaKg()">
             <span class="campo-unidade">kg</span>
           </div>
         </div>
@@ -13859,7 +13923,10 @@ function abrirEdicaoProduto(i) {
             <label>Peso do saco / embalagem</label>
           </div>
           <div class="campo-input-unidade">
-            <input type="text" inputmode="decimal" id="editPesoKgProduto" value="${p.pesoKg}" oninput="_conferirEdicaoProduto()">
+            <!-- O valor sai por _fmtDecimalBR: cru, um peso de 0,5 kg vinha
+                 escrito "0.5", e bastava a pessoa tocar no campo para a
+                 máscara comer o ponto e gravar 5 kg. -->
+            <input type="text" inputmode="decimal" class="sem-mascara" id="editPesoKgProduto" value="${_fmtDecimalBR(p.pesoKg)}" oninput="_conferirEdicaoProduto()" onblur="_formatarDecimalBlur(this); _conferirEdicaoProduto()">
             <span class="campo-unidade">kg</span>
           </div>
         </div>
@@ -14060,7 +14127,9 @@ function abrirLancarCustoProduto(index = "") {
               <button type="button" class="unidade-btn" id="btnUnidadeSaco" style="display:none" onclick="selecionarUnidade('saco')">saco</button>
             </div>
           </div>
-          <input type="text" inputmode="decimal" id="qtdCustoProduto" placeholder="Ex: 300" min="0" step="any" oninput="atualizarPreviaCusto()">
+          <!-- sem-mascara: quantidade não é dinheiro. Meio quilo de insumo
+               existe, e "0.5" não pode virar 5. -->
+          <input type="text" inputmode="decimal" class="sem-mascara" id="qtdCustoProduto" placeholder="Ex: 300" min="0" step="any" oninput="atualizarPreviaCusto()" onblur="_formatarDecimalBlur(this); atualizarPreviaCusto()">
         </div>
         <div id="previa-custo-produto" class="custo-por-grama-preview" style="display:none">
           Valor calculado: <strong id="previa-custo-valor">—</strong>
@@ -14138,7 +14207,7 @@ function selecionarUnidadeEdit(u, index, chaveEnc) {
         const pesoKg = Number(prod?.pesoKg) || 0;
         novo = pesoKg > 0 ? emGramas / (pesoKg * 1000) : emGramas;
       }
-      campo.value = formatarNumeroBR(novo, Number.isInteger(novo) ? 0 : 3);
+      campo.value = _fmtDecimalBR(novo);   // 0,5 e não 0,500
     }
   }
 
@@ -15144,7 +15213,7 @@ function abrirEditarGrupoCusto(index, chaveEnc, elementoId, direto) {
             <button type="button" class="unidade-btn ${_editCustoUnidade === 'saco' ? 'ativo' : ''}" id="btnEditUnidadeSaco" onclick="selecionarUnidadeEdit('saco',${index},'${chaveEnc}')">saco</button>` : ""}
           </div>
         </div>
-        <input type="text" inputmode="decimal" id="editCustoQtd" value="${qtdNaUnidade}" min="0" step="any" oninput="recalcularValorEditCusto(${index},'${chaveEnc}')">
+        <input type="text" inputmode="decimal" class="sem-mascara" id="editCustoQtd" value="${_fmtDecimalBR(qtdNaUnidade)}" min="0" step="any" oninput="recalcularValorEditCusto(${index},'${chaveEnc}')" onblur="_formatarDecimalBlur(this); recalcularValorEditCusto(${index},'${chaveEnc}')">
       </div>` : ""}
       <div class="campo-form">
         <div class="campo-label"><svg class="campo-icone" viewBox="0 0 24 24"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg><label>Valor total (R$)</label></div>

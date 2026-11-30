@@ -1,0 +1,34 @@
+name: Validar preço de insumo abaixo de R$ 1,00
+# O conserto é de formatação de entrada: só um navegador de verdade, com tecla
+# de verdade, prova que ele funciona. fill() não gera o inputType que o
+# conserto lê, e a cola só chega como cola pelo Ctrl+V.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - app/script.js
+      - app/index.html
+      - sw.js
+      - test/preco-insumo.test.js
+      - test/helpers/carregar-app.js
+  push:
+    branches: [correcao/preco-insumo-abaixo-de-um-real]
+permissions:
+  contents: read
+jobs:
+  chromium:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Suíte completa com Chromium real (digitação e cola de verdade)
+        run: |
+          npm ci
+          npm install --prefix "$RUNNER_TEMP/browser" playwright@1.56.1
+          "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install --with-deps chromium
+          export NODE_PATH="$RUNNER_TEMP/browser/node_modules"
+          node -e "require('playwright')"
+          npm test
