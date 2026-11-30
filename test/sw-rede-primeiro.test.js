@@ -516,6 +516,24 @@ test("Chromium: atualização troca o cache e preserva os formatadores globais o
         return _obterTaxa(29.75);
       });
       assert.ok(Math.abs(taxa - 1.465) < 1e-14);
+
+      const biomassa = await p.evaluate(async () => {
+        const doc = new DOMParser().parseFromString(await (await fetch("/app/index.html")).text(),"text/html");
+        const src = Array.from(doc.querySelectorAll("script[src]"), e=>e.getAttribute("src"));
+        const i = src.findIndex(x=>x.startsWith("js/biomassa.js?"));
+        if (i < 0 || i >= src.findIndex(x=>x.startsWith("script.js?"))) throw Error("ordem da biomassa");
+        // A biomassa DEPENDE da taxa: taxa-arracoamento.js tem de vir antes.
+        const t = src.findIndex(x=>x.startsWith("js/taxa-arracoamento.js?"));
+        if (t < 0 || t > i) throw Error("taxa-arracoamento.js precisa vir antes de biomassa.js");
+        const el=document.createElement("script");
+        const pronto=new Promise((ok,erro)=>{el.onload=ok;el.onerror=erro;});
+        el.src="/app/"+src[i]; document.head.append(el); await pronto;
+        const r = _calcularBiomassa(250000, 68, 6);
+        return [r.quantidade, Math.round(r.sobrevivencia * 1e6) / 1e6, _calcularBiomassa(1, 0, 6)];
+      });
+      assert.equal(biomassa[0], 222222, "biomassa responde offline, com a taxa vinda do módulo anterior");
+      assert.equal(biomassa[1], 88.888889);
+      assert.equal(biomassa[2], null, "sem consumo, null — também offline");
       assert.deepEqual(datas.slice(0,2), ["29/02/2024", "2027-01-01"]);
       assert.equal(datas[2], 5, "_parseDataLocal aceita Date e preserva o dia");
       assert.equal(datas[3], 0, "e devolve à meia-noite local");

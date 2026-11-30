@@ -116,13 +116,7 @@ function restaurarScroll() {
   }, 60);
 }
 
-function _calcularBiomassa(populacao, consumoKg, pesoG) {
-  const taxa = _obterTaxa(pesoG);
-  if (!taxa || !consumoKg || consumoKg <= 0) return null;
-  const biomassa   = consumoKg / (taxa / 100);
-  const quantidade = biomassa / (pesoG / 1000);
-  return { biomassa, quantidade: Math.round(quantidade), sobrevivencia: (quantidade / populacao) * 100 };
-}
+
 
 let _swipeViveirosAbort = null;
 let _swipeRacaoAbort = null;
