@@ -300,3 +300,80 @@ A divisão por sete em `_simFutProjecao` converte uma **meta semanal informada**
 em ritmo diário; `_crescSemanalSerie` mede o **crescimento observado** entre a
 primeira e a última biometria. São origens diferentes e não se substituem —
 já registrado em [comparações a preservar](fase-3-4.md#comparações-a-preservar).
+
+### Crescimento observado entre pesagens (Fase 3.4.4)
+
+`app/js/crescimento.js` leva `_crescSemanalSerie` e `_semanaBiometrias`,
+movidas do `app/script.js` sem alterar uma linha. Não depende de nenhum outro
+módulo.
+
+`_crescSemanalSerie` usa **só o primeiro e o último ponto** da série e divide
+o ganho pelo intervalo real em dias, trazendo para base de sete. Não é a média
+das semanas nem o ganho da última: é a inclinação do período. É isso que a
+torna indiferente ao espaçamento irregular das biometrias.
+
+`_semanaBiometrias` escolhe o **par** entre o qual a conta é feita. Ficou no
+mesmo módulo porque é a seleção que define o intervalo — e a mesma seleção
+alimenta o FCA do período, da fase seguinte.
+
+#### O que ficou caracterizado
+
+| comportamento atual | efeito |
+|---|---|
+| ganho zero devolve `0`; ausência de pesagem devolve `null` | não colapsar os dois: "não cresceu" é informação |
+| ganho negativo sai negativo | pesagem mal amostrada aparece como está, sem piso |
+| duas pesagens no mesmo dia, ou série invertida | `null` pela guarda `dDias > 0`, sem divisão por zero |
+| `_semanaBiometrias` compara os **dez** primeiros caracteres | pesagem gravada com hora casa com a data escolhida na tela |
+| datas repetidas | `find` fica com a **primeira** ocorrência, não a mais recente |
+| nenhuma das duas arredonda | quem formata é a tela |
+
+#### `_hojeLocal` e `_dataLocalISO` foram para `datas-locais.js`
+
+Mesmo movimento da fase 3.4.2 com `calcularDiasCultivo`. `_hojeLocal` é o fim
+da janela de quase todo cálculo do app (58 chamadas) e `_dataLocalISO` é de
+quem ela depende (12). As duas são puras e nenhuma outra página as usa.
+A extração remove a última dependência de `_simFutProjecao` no script
+principal — é o que destrava a fase de projeções.
+
+#### O que **não** foi movido, e por quê
+
+- `_crescSemanalCiclo` depende de `_seriesCiclo`: fica no principal, como
+  previsto no mapa.
+- `_semanaVariacaoFca(anterior, atual)` é **variação percentual de FCA**, não
+  de crescimento. Pôr num módulo de crescimento só porque é pequena e pura
+  seria dar ao módulo uma responsabilidade que não é dele. Vai com a fase de
+  FCA.
+- `_simFutProjecao` continua reservada para a fase de projeções. Não houve
+  necessidade técnica de antecipá-la: o que ela precisava já saiu daqui.
+
+### Mapa para a próxima fase — FCA
+
+São **oito** divisões em seis lugares, e elas **não são versões uma da outra**:
+
+| onde | fórmula | denominador |
+|---|---|---|
+| `abrirViveiro` (3312) | `totalRacao / biomassaProduzida` | biomassa em pé **+ despescada** |
+| `abrirViveiro` (3309) | FCA travado na última biometria | numerador e denominador da **mesma data** |
+| `_seriesCiclo` (12071) | `racAcum / bm` | biomassa **em pé** na data |
+| `_seriesCiclo` (12123) | `rac / produzido` | produzido, com despescas parciais |
+| `_semanaCenario` (16216-16220) | **três de uma vez**: `anterior = racaoAntes / b1`, `atual = (racaoAntes + racaoPeriodo) / b2` e `semanal = racaoPeriodo / ganho` | biomassas do cenário; o do período divide pelo **ganho**, não pela biomassa |
+| `_simularDadosViveiro` (8760) | `racaoTotal / produzido`, zero se não produziu | produção simulada |
+
+Três diferenças a preservar, já registradas em
+[comparações a preservar](fase-3-4.md#comparações-a-preservar):
+
+1. **Ração zero com ganho positivo**: o `semanal` de `_semanaCenario` devolve
+   zero;
+   `_seriesCiclo` representa o intervalo como lacuna (`null`). Contratos
+   diferentes, não um erro de um dos lados.
+2. **Arredondamento**: `_seriesCiclo` fixa em duas casas no próprio array
+   (`toFixed(2)`); `abrirViveiro` formata só na saída. O primeiro perde
+   precisão para quem consumir a série depois.
+3. **O FCA travado** (3283) existe porque, entre pesagens, a ração continua
+   subindo e a biomassa fica parada no peso da última medição — o índice
+   subia sozinho. Qualquer extração precisa levar essa trava junto, não só a
+   divisão.
+
+Candidata de baixo risco para começar: `_semanaVariacaoFca`, pura e com dois
+chamadores. As cinco divisões acima estão presas a seus contextos e **não**
+devem ser unificadas numa função só.
