@@ -623,6 +623,23 @@ test("Chromium: atualização troca o cache e preserva os formatadores globais o
       });
       assert.deepEqual(ind, [2, 40, null, 2, 1200, 1500/1200, 600],
         "a série, o crescimento do ciclo e o fechamento respondem offline");
+
+      const cst = await p.evaluate(async () => {
+        const doc = new DOMParser().parseFromString(await (await fetch("/app/index.html")).text(),"text/html");
+        const src = Array.from(doc.querySelectorAll("script[src]"), e=>e.getAttribute("src"));
+        const i = src.findIndex(x=>x.startsWith("js/custos.js?"));
+        if (i < 0 || i >= src.findIndex(x=>x.startsWith("script.js?"))) throw Error("ordem dos custos");
+        const el=document.createElement("script");
+        const pronto=new Promise((ok,erro)=>{el.onload=ok;el.onerror=erro;});
+        el.src="/app/"+src[i]; document.head.append(el); await pronto;
+        const lista = [{data:"2026-03-05",valor:100,cicloId:"c1"},{data:"2026-03-10",valor:50}];
+        return [_custosManuaisDoCiclo(lista,"c1","2026-03-01","2026-03-31").length,
+                _custoFixoValeNaData({dataInicio:"2026-03-01",dataFim:"2026-03-31"},"2026-03-31"),
+                _custoFixoCatLabel("mao_de_obra"), _ratearIgual(900,3), _ratearIgual(900,0),
+                _normNomeCusto("  Calcário   Dolomítico ")];
+      });
+      assert.deepEqual(cst, [2, true, "Mão de obra", 300, null, "calcario dolomitico"],
+        "os custos respondem offline, com o null de quem não tem o que ratear");
       assert.deepEqual(datas.slice(0,2), ["29/02/2024", "2027-01-01"]);
       assert.equal(datas[2], 5, "_parseDataLocal aceita Date e preserva o dia");
       assert.equal(datas[3], 0, "e devolve à meia-noite local");

@@ -210,6 +210,36 @@ Três coisas não atravessam o `vm` e já pareceram defeito quando não eram:
 
 ---
 
+## 9. Pendências de cobertura, não de código
+
+### 9.1 `salvarEncerramentoCiclo` sem teste funcional
+
+209 linhas que leem o formulário, validam, calculam e gravam por RPC atômica.
+É a operação mais consequente do aplicativo e a única sem rede de proteção.
+
+A guarda criada na fase 3.4.7 lê o código-fonte e confere que os quatro
+indicadores vêm de `_indicadoresEncerramento` — protege **a fiação da
+extração**, não a operação. Validações, payload e a chamada à RPC seguem sem
+teste.
+
+Cobrir exigiria um dublê do `supabaseClient` que registre a chamada e o
+payload, no molde de `test/helpers/webhook-banco-falso.mts`.
+
+### 9.2 Estado global prende o que falta extrair
+
+Duas cadeias ainda no `app/script.js` leem variáveis de estado, não funções:
+
+| cadeia | lê | pontos de chamada |
+|---|---|---|
+| rateio do custo fixo | `custosFixos`, `viveiros` | 8 + 4 + 5 + 6 |
+| `_precoKgRacao` | `tiposRacao` | — |
+
+É o limite atual da modularização: **o que falta não está preso a funções,
+está preso a estado.** Resolver exige passar o estado por parâmetro, que é
+mudança de assinatura ampla — decisão de fase própria, não de extração.
+
+---
+
 ## Ordem sugerida para a etapa de correções
 
 1. **1.1** — limite de viveiros numa fonte só. Barato, sem quebra conhecida.

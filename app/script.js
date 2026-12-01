@@ -3887,9 +3887,7 @@ async function salvarEdicaoTipoRacao(i) {
 // Custo estimado de um lancamento de racao: quilos consumidos x custo por kg
 // do tipo de racao escolhido. Devolve null quando falta dado (nao mostra caixa).
 // Funcao pura -> tem teste.
-function _custoRacaoEstimado(consumoKg, custoPorKg) {
-  return (consumoKg > 0 && custoPorKg > 0) ? consumoKg * custoPorKg : null;
-}
+
 
 // Atualiza a caixa "Custo estimado" ao vivo, conforme a pessoa escolhe o tipo
 // de racao e digita os quilos. So aparece com tipo (que tem preco) + consumo.
@@ -9279,9 +9277,7 @@ async function salvarCustoFixo(index) {
 
 // Divide um valor em partes iguais entre N. Devolve null se faltar dado.
 // Funcao pura -> tem teste.
-function _ratearIgual(valorTotal, n) {
-  return (valorTotal > 0 && n > 0) ? valorTotal / n : null;
-}
+
 
 async function toggleCustoFixo(index, botao) {
   if (_bloqueioEdicao()) return; // ativar/desativar muda o rateio de todos os custos
@@ -12279,12 +12275,7 @@ function _custoFixoMensalTotal() {
 // junho e julho continua contando nesses meses, em vez de sumir do cultivo
 // inteiro. Registros antigos, desativados antes de existir data de fim, mantêm
 // o comportamento anterior (ficam fora de todas as datas).
-function _custoFixoValeNaData(c, ymd) {
-  if (c.dataInicio && ymd && c.dataInicio > ymd) return false; // ainda não começou
-  if (c.dataFim && ymd && ymd > c.dataFim) return false;       // já encerrou
-  if (!c.dataFim && c.ativo === false) return false;           // legado sem data de fim
-  return true;
-}
+
 
 // Soma mensal dos custos vigentes numa data
 function _custoFixoMensalNaData(ymd) {
@@ -12450,21 +12441,9 @@ function abrirCustoFixoPelaChave(chaveEnc) {
 }
 
 // Rótulo amigável da categoria
-function _custoFixoCatLabel(cat) {
-  return ({ mao_de_obra: "Mão de obra", energia: "Energia", aluguel: "Aluguel", agua: "Água", manutencao: "Manutenção", outro: "Outro" })[cat] || "Outro";
-}
 
-// Custos MANUAIS (reais) que pertencem a um ciclo. Casam pelo ciclo_id quando
-// ambos têm; senão (legados sem ciclo_id, criados antes do backfill) usam a
-// janela de datas [ini, fim]. Corrige a regressão em que o backfill deu ciclo_id
-// ao viveiro mas os custos antigos ficaram null e sumiam do filtro exato.
-function _custosManuaisDoCiclo(custos, cicloId, iniYmd, fimYmd) {
-  const dentroJanela = (c) => (!iniYmd || !fimYmd) ? true : (c.data >= iniYmd && c.data <= fimYmd);
-  return (custos || []).filter(c => {
-    if (cicloId && c.cicloId) return c.cicloId === cicloId; // ambos têm id casa exato
-    return dentroJanela(c);                                  // legado/sem id janela de datas
-  });
-}
+
+
 
 // FONTE ÚNICA dos custos de um ciclo: manuais válidos + custo fixo rateado.
 // Alimenta o card "Custo parcial", o "Custo por kg", o relatório do ciclo e a
@@ -14142,25 +14121,16 @@ function _fmtQtdCusto(g) {
   return formatarNumeroBR(g, 0) + " g";
 }
 
-function _semAcento(s) {
-  return String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "");
-}
+
 
 // Nomes digitados à mão são o mesmo insumo quando diferem só por acento,
 // maiúscula ou espaço: "Análise de água", "Analise de agua" e "análise de
 // água" são a mesma despesa. Agrupar por esta chave impede que o relatório
 // mostre a mesma coisa quebrada em várias linhas com percentuais menores.
-function _normNomeCusto(s) {
-  return _semAcento(s).toLowerCase().replace(/\s+/g, " ").trim();
-}
+
 
 // Entre grafias do mesmo nome, mostra a que está acentuada.
-function _melhorRotulo(atual, novo) {
-  const temAcento = (x) => String(x) !== _semAcento(x);
-  if (!atual) return novo;
-  if (temAcento(novo) && !temAcento(atual)) return novo;
-  return atual;
-}
+
 
 function _chaveCusto(c) {
   return c.produtoId ? ("id:" + c.produtoId) : ("nome:" + _normNomeCusto(c.nomeProduto || c.categoria || "Outros"));
@@ -14168,9 +14138,7 @@ function _chaveCusto(c) {
 
 // Registro de custo de Ração (derivado do ciclo ativo OU snapshot de ciclo
 // encerrado): gerenciado pelo sistema, não editável nas telas de custo.
-function _ehCustoRacao(c) {
-  return !!(c && (c.derivado || (c.categoria === "Ração" && c.nomeProduto === "Ração")));
-}
+
 
 // Cabeçalho de data do extrato Detalhado: "24 JUL 2026"
 function _cdDataHeader(dataStr) {
