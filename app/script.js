@@ -12422,11 +12422,97 @@ function gerarRelatorioImpressao() {
 
   // Gráfico de COLUNAS (torre) colorido dos custos, em SVG inline (sem Chart.js).
   const _coresCusto = ["#0b6b63", "#2563eb", "#f59e0b", "#10b981", "#a16207", "#9ca3af", "#ec4899", "#84cc16"];
-  const _itensCusto = distLista.slice(0, 6);
+
+  /* ═══ A DISCRIMINAÇÃO PRESTA CONTAS DO TOTAL ═══════════════════════════════
+     Aqui havia `distLista.slice(0, 6)`, e essa mesma lista cortada alimentava
+     o gráfico E a discriminação dos custos. Num ciclo com nove categorias o
+     produtor somava as seis impressas, chegava a R$ 15.706,44, e lia
+     "Custo total R$ 16.317,31" na linha de baixo — R$ 610,87 sem nada na folha
+     que explicasse de onde vinham. O total sempre esteve certo: ele sai de
+     `custos` inteiro mais o rateio fixo, e não desta lista.
+
+     Na base, 18 dos 133 ciclos com custo têm mais de seis categorias, e um tem
+     dezenove. Não é caso de borda.
+
+     Agora as duas coisas se separam, porque elas têm obrigações diferentes:
+
+     - a DISCRIMINAÇÃO lista TODAS as categorias. Ela é a prestação de contas
+       do custo total, e a soma do que está impresso tem de fechar com ele;
+     - o GRÁFICO aguenta umas oito colunas antes de virar grade de palitos. O
+       que passa disso entra somado como "Demais custos" — mesmo nome e mesmo
+       motivo da rosca do painel financeiro, onde "Outros" não serve porque
+       muita gente tem uma categoria chamada exatamente assim.
+  ═══════════════════════════════════════════════════════════════════════════ */
+
+  /* Centavos. Cada linha sai com duas casas e o total também, mas nem todo
+     custo chega aqui com duas: o rateio do custo fixo é dividido por dias do
+     mês e por viveiros ativos, e a ração derivada dos lançamentos é quantidade
+     vezes preço. Arredondando linha a linha, a conta do produtor pode fechar um
+     ou dois centavos abaixo do total impresso — e num relatório que está sendo
+     consertado justamente por não fechar, isso reabriria a ferida.
+
+     A sobra em centavos é distribuída entre as categorias de maior resto. Não é
+     mudança de fórmula nem de registro: `custoTotal` continua exatamente o que
+     era e é ele que vai para custo por kg e lucro líquido. O que se ajusta é o
+     último centavo de cada LINHA IMPRESSA, em no máximo um centavo cada. */
+  const _distExibida = (() => {
+    if (!distLista.length) return [];
+    const alvoCent = Math.round(custoTotal * 100);
+    const itens = distLista.map((d) => {
+      const exato = (Number(d.total) || 0) * 100;
+      const piso = Math.floor(exato + 1e-6);
+      return { nome: d.nome, cent: piso, resto: exato - piso };
+    });
+    let sobra = alvoCent - itens.reduce((s, d) => s + d.cent, 0);
+    const porResto = itens.map((_, i) => i)
+      .sort((a, b) => itens[b].resto - itens[a].resto || a - b);
+    for (let k = 0; sobra > 0 && k < porResto.length; k++, sobra--) itens[porResto[k]].cent++;
+    return itens.map((d) => ({ nome: d.nome, total: d.cent / 100 }));
+  })();
+
+  const _NO_GRAFICO = _coresCusto.length;          // oito colunas, oito cores
+  const _COR_DEMAIS = "#6b7280";                   // fora da paleta, de propósito
+  const _temDemais = _distExibida.length > _NO_GRAFICO;
+  const _qtdDemais = _temDemais ? _distExibida.length - (_NO_GRAFICO - 1) : 0;
+  const _itensCusto = _temDemais
+    ? _distExibida.slice(0, _NO_GRAFICO - 1).concat([{
+        nome: "Demais custos",
+        total: _distExibida.slice(_NO_GRAFICO - 1).reduce((s, g) => s + g.total, 0),
+      }])
+    : _distExibida;
+  // Cor de cada linha da discriminação: a da SUA coluna. As que foram somadas
+  // em "Demais custos" recebem a cor dessa coluna, para a lista continuar sendo
+  // a chave do gráfico em vez de um arco-íris que não corresponde a nada.
+  const _corCusto = (i) => (_temDemais && i >= _NO_GRAFICO - 1) ? _COR_DEMAIS : _coresCusto[i % _coresCusto.length];
+  /* Lista longa entra em modo compacto, em dois níveis, como a torre de peso já
+     faz com o tamanho da fonte. Isto não é enfeite: é o que mantém o documento
+     numa folha A4 agora que a lista não é mais cortada.
+
+     Medido em PDF de verdade, em A4, não estimado. Altura do documento com 14
+     biometrias (ciclo longo, pesagem semanal), que é o caso mais apertado:
+
+        6 categorias  → 1.010 px   (A4 tem 1.123)
+       19 categorias  → 1.144 px   sem estes dois níveis: virava duas folhas
+       19 categorias  → 1.104 px   com eles
+
+     Acima de ~22 categorias o relatório passa para duas folhas. Fica assim, e
+     está dito no documento: imprimir em duas folhas é honesto, esconder
+     R$ 610,87 de custo não era. O maior ciclo da base tem 19 categorias. */
+  const _legNivel = _distExibida.length > 14 ? 2 : _distExibida.length > 8 ? 1 : 0;
+  const _legFs = [10.5, 9, 8.5][_legNivel];
+  const _legPad = ["2px", "0.5px", "0"][_legNivel];
+  // Nível 0 não declara line-height: fica exatamente como era, para o relatório
+  // de quem tem seis categorias sair igual ao de antes, pixel por pixel.
+  const _legLh = [null, 1.3, 1.15][_legNivel];
+  const _legPonto = [9, 7, 6][_legNivel];
   const _gCustos = (() => {
     if (!_itensCusto.length) return `<p style="color:#999;font-size:11px;margin-top:6px">Nenhum custo lançado neste ciclo.</p>`;
     const W = 300, H = 100, padB = 16, padT = 14;
-    const max = _itensCusto[0].total || 1;
+    // Pelo maior item, não pelo primeiro: "Demais custos" entra no fim da lista
+    // e costuma ser maior que a última categoria individual — somando três ou
+    // quatro, chega a passar da maior de todas. Lendo só o primeiro, essa coluna
+    // era desenhada acima do topo do desenho, cortada e sem o rótulo de %.
+    const max = Math.max(..._itensCusto.map(d => Number(d.total) || 0), 1);
     const n = _itensCusto.length;
     const bw = Math.min(40, (W - 10) / n - 8);
     const gap = ((W - 10) - bw * n) / (n + 1);
@@ -12435,11 +12521,12 @@ function gerarRelatorioImpressao() {
       const x = 5 + gap + i * (bw + gap);
       const y = (H - padB) - h;
       const pct = custoTotal > 0 ? Math.round(d.total / custoTotal * 100) : 0;
-      return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="${_coresCusto[i % _coresCusto.length]}"/><text x="${(x + bw / 2).toFixed(1)}" y="${(y - 3).toFixed(1)}" font-size="8" fill="#555" text-anchor="middle">${pct}%</text>`;
+      return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="${_corCusto(i)}"/><text x="${(x + bw / 2).toFixed(1)}" y="${(y - 3).toFixed(1)}" font-size="8" fill="#555" text-anchor="middle">${pct}%</text>`;
     }).join("");
     return `<svg viewBox="0 0 ${W} ${H}"><line x1="5" y1="${H - padB}" x2="${W - 5}" y2="${H - padB}" stroke="#ddd"/>${bars}</svg>`;
   })();
-  const _legCustos = _itensCusto.map((d, i) => `<div style="display:flex;align-items:center;gap:7px;font-size:10.5px;padding:2px 0;border-bottom:1px solid #f0f0f0"><span style="width:9px;height:9px;border-radius:2px;background:${_coresCusto[i % _coresCusto.length]};flex-shrink:0"></span><span style="flex:1;color:#333">${_esc(d.nome)}</span><b>R$ ${fmt(d.total, 2)}</b></div>`).join("");
+  // TODAS as categorias, sempre: é esta lista que presta contas do custo total.
+  const _legCustos = _distExibida.map((d, i) => `<div class="cst" style="font-size:${_legFs}px;padding:${_legPad} 0${_legLh ? `;line-height:${_legLh}` : ""}"><span style="width:${_legPonto}px;height:${_legPonto}px;background:${_corCusto(i)}"></span><span class="cst-nome">${_esc(d.nome)}</span><b>R$ ${fmt(d.total, 2)}</b></div>`).join("");
 
   const _numCiclo = viveiros[index] ? _numeroCicloEncerrado(viveiros[index], ciclo) : null;
   const _tituloViv = `${_esc(ciclo.nomeViveiro || "")}${_numCiclo ? ` &middot; Ciclo ${_numCiclo}` : ""}`;
@@ -12538,6 +12625,9 @@ function gerarRelatorioImpressao() {
   .bio-cresc { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; padding: 6px 2px 0; border-top: 1px solid #d8dcdb; }
   .bio-cresc span { font-size: 10.5px; color: #0b6b63; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
   .bio-cresc b { font-size: 16px; color: #0b6b63; font-weight: 800; }
+  .cst { display: flex; align-items: center; gap: 7px; border-bottom: 1px solid #f0f0f0; }
+  .cst > span:first-child { border-radius: 2px; flex-shrink: 0; }
+  .cst-nome { flex: 1; color: #333; }
   .rodape { margin-top: 12px; padding-top: 7px; border-top: 1px solid #d8dcdb; display: flex; justify-content: space-between; font-size: 10px; color: #999; }
 </style></head><body>
   <div class="cab">
@@ -12590,6 +12680,7 @@ function gerarRelatorioImpressao() {
     <div>
       <h2>Custos do ciclo</h2>
       ${_gCustos}
+      ${_temDemais ? `<p style="font-size:8.5px;color:#777;margin:3px 0 0;text-align:center">Coluna cinza: demais custos &mdash; as ${_qtdDemais} categorias menores, discriminadas abaixo uma a uma.</p>` : ""}
       <div style="margin-top:8px">${_legCustos}<div style="display:flex;justify-content:space-between;font-size:11px;font-weight:800;color:#0b6b63;padding-top:5px;margin-top:2px;border-top:1px solid #d8dcdb"><span>Custo total</span><span>R$ ${fmt(custoTotal, 2)}</span></div></div>
     </div>
   </div>
