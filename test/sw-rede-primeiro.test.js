@@ -390,3 +390,79 @@ test("pwa: toda porta de entrada declara o manifesto e cabe no escopo", () => {
   assert.ok(manifesto.start_url.startsWith(manifesto.scope),
     `start_url "${manifesto.start_url}" fora do scope "${manifesto.scope}"`);
 });
+
+/*
+ * A CORRIDA DA GRAVAÇÃO DO DESENHO
+ *
+ * O teste acima prova que o desenho guardado não volta à rede — numa máquina
+ * rápida. Ele caiu na integração, num PR que não tocava no service worker, e
+ * a causa não era o PR: em desenhoGuardadoPrimeiro a gravação no cache era
+ * disparada e não aguardada, então a resposta voltava antes de o desenho estar
+ * guardado. Um segundo pedido do mesmo desenho nesse intervalo ia à rede de
+ * novo. Em máquina rápida o intervalo é curto demais para aparecer; em máquina
+ * carregada, aparece.
+ *
+ * Este teste não depende da velocidade da máquina: ele ATRASA a gravação de
+ * propósito, servindo um sw.js com 80 ms a mais nessa linha. Com o defeito, as
+ * três buscas viram três idas ao servidor; com o conserto, uma só.
+ */
+test("service worker: desenho guardado não volta à rede nem com gravação lenta",
+  { skip: chromium ? false : "playwright não instalado", timeout: 60000 }, async (t) => {
+    const swFonte = fs.readFileSync(path.join(RAIZ, "sw.js"), "utf8");
+    const ALVO = "await caches.open(CACHE).then((c) => c.put(req, copia)).catch(() => {});";
+    assert.equal(swFonte.includes(ALVO), true,
+      "a gravação do desenho voltou a ser solta: a promessa só vale em máquina rápida");
+    // Mesmo código, 80 ms mais lento para gravar.
+    const swLento = swFonte.replace(ALVO,
+      "await caches.open(CACHE).then((c) => new Promise((r) => setTimeout(r, 80)).then(() => c.put(req, copia))).catch(() => {});");
+    assert.notEqual(swLento, swFonte, "não consegui atrasar a gravação");
+
+    const batidas = {};
+    const app = http.createServer((req, res) => {
+      batidas[req.url] = (batidas[req.url] || 0) + 1;
+      const u = new URL(req.url, "http://x");
+      if (u.pathname === "/sw.js") {
+        res.writeHead(200, { "Content-Type": "application/javascript", "Cache-Control": "no-cache" });
+        return res.end(swLento);
+      }
+      if (u.pathname === "/teste-arte.webp") {
+        res.writeHead(200, { "Content-Type": "image/webp", "Cache-Control": "no-store" });
+        return res.end(Buffer.from("UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==", "base64"));
+      }
+      if (u.pathname === "/registra.html") {
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+        return res.end('<!doctype html><meta charset="utf-8"><body>a<script>navigator.serviceWorker.register("/sw.js")</script>');
+      }
+      const alvo = path.join(RAIZ, u.pathname);
+      if (!alvo.startsWith(RAIZ) || !fs.existsSync(alvo) || fs.statSync(alvo).isDirectory()) {
+        res.writeHead(404); return res.end();
+      }
+      res.writeHead(200, { "Content-Type": "text/plain", "Cache-Control": "no-store" });
+      res.end(fs.readFileSync(alvo));
+    });
+    const porta = await new Promise((ok) => app.listen(0, "127.0.0.1", () => ok(app.address().port)));
+    t.after(() => new Promise((ok) => app.close(ok)));
+
+    const navegador = await chromium.launch({
+      executablePath: process.env.CHROMIUM_PATH || undefined, args: ["--no-sandbox"],
+    });
+    t.after(() => navegador.close());
+    const p = await (await navegador.newContext()).newPage();
+    await p.goto(`http://127.0.0.1:${porta}/registra.html`);
+    await p.evaluate(() => navigator.serviceWorker.ready);
+    for (let i = 0; i < 20 && !(await p.evaluate(() => !!navigator.serviceWorker.controller)); i++) {
+      await p.waitForTimeout(100);
+      await p.reload();
+    }
+    assert.equal(await p.evaluate(() => !!navigator.serviceWorker.controller), true,
+      "o service worker não assumiu o comando");
+
+    const buscar = (u) => p.evaluate((x) => fetch(x).then((r) => r.ok), u);
+    assert.equal(await buscar("/teste-arte.webp?v=9"), true);
+    const apos1 = batidas["/teste-arte.webp?v=9"];
+    assert.equal(apos1, 1, "a primeira busca tem de ir ao servidor");
+    await buscar("/teste-arte.webp?v=9");
+    await buscar("/teste-arte.webp?v=9");
+    assert.equal(batidas["/teste-arte.webp?v=9"], 1,
+      "com a gravação lenta, o desenho voltou à rede — é exatamente a falha da integração");
+  });
