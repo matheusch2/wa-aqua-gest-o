@@ -431,6 +431,98 @@ test("painel: fazenda vazia devolve zeros, sem quebrar",()=>{
   }
 });
 
+/* ── O painel não some quando a fazenda está em preparo ────────────────────
+   A trava de desenho era `emCultivo === 0`, e isso não é "fazenda vazia": é
+   também a fazenda inteira em preparo, ou entre ciclos. Essa perdia o painel
+   inteiro — data, temperatura e lua junto —, justamente nos dias em que se
+   olha o tempo para decidir quando povoar. O cliente reclamou disso.
+
+   `emCultivo` continua querendo dizer POVOADO (o teste acima fixa isso); quem
+   está em preparo é contado à parte.                                        */
+
+test("painel: viveiro em preparo é contado à parte, sem mexer em emCultivo",()=>{
+  const a=load();
+  a.run(`__f = (${fazendaDeTeste.toString()})(); __r = _resumoFazenda(__f, '2026-11-13');`);
+  assert.equal(a.run('__r.emCultivo'), 2, "o significado de emCultivo não pode mudar");
+  assert.equal(a.run('__r.emPreparo'), 1, "o 'Vazio' está em preparo desde 01/11");
+  assert.equal(a.run('__r.preparos.length'), 1);
+  assert.equal(a.run('__r.preparos[0].nome'), "Vazio");
+  assert.equal(a.run('__r.preparos[0].dias'), 13, "de 01/11 a 13/11, pela conta de dias do app");
+});
+
+test("painel: viveiro cadastrado sem ciclo nenhum entra em semCiclo",()=>{
+  const a=load();
+  a.run(`__r = _resumoFazenda([{nome:'Novo'}], '2026-11-13');`);
+  assert.equal(a.run('__r.emCultivo'), 0);
+  assert.equal(a.run('__r.emPreparo'), 0);
+  assert.equal(a.run('__r.semCiclo'), 1);
+});
+
+test("painel: os em preparo vêm do mais antigo para o mais novo",()=>{
+  // O mais antigo é o que povoa primeiro: é o que interessa ver no alto.
+  const a=load();
+  a.run(`__r = _resumoFazenda([
+    {nome:'B', dataPreparacao:'2026-11-10'},
+    {nome:'A', dataPreparacao:'2026-11-01'},
+    {nome:'C', dataPreparacao:'2026-11-12'}], '2026-11-13');`);
+  assert.equal(a.run('__r.preparos.map(p=>p.nome).join()'), "A,B,C");
+});
+
+test("painel: custo lançado no preparo é somado à parte do investido",()=>{
+  /* `investido` é dos ciclos em cultivo e tem teste fixando o valor. O gasto
+     de quem ainda está preparando entra num campo próprio, senão aparecia
+     R$ 0 na tela de quem acabou de pagar o calcário. */
+  const a=load();
+  a.run(`__r = _resumoFazenda([{nome:'P', dataPreparacao:'2026-11-01', cicloId:'cp',
+    custos:[{id:'k', data:'2026-11-05', valor:840.5, cicloId:'cp'}]}], '2026-11-13');`);
+  assert.equal(a.run('__r.investido'), 0, "preparo não entra no investido do cultivo");
+  assert.ok(a.run('__r.investidoPreparo') >= 840, `veio ${a.run('__r.investidoPreparo')}`);
+});
+
+test("painel: some só para quem não tem viveiro nenhum",()=>{
+  const a=load();
+  a.run(`viveiros = []; _painelFazenda();`);
+  assert.equal(a.get("painel-fazenda").innerHTML, "",
+    "cliente novo, sem viveiro: o painel seria uma caixa de zeros");
+});
+
+test("painel: fazenda toda em preparo continua com painel, data e ambiente",()=>{
+  const a=load();
+  a.run(`_clima = {emoji:'🌤', temp:29, descricao:'Parcialmente nublado'};
+         viveiros = [{id:'a', nome:'Viveiro 1', dataPreparacao:'2026-11-01',
+                      cicloId:'c1', custos:[], biometrias:[], racoes:[]}];
+         _painelFazenda();`);
+  const html = a.get("painel-fazenda").innerHTML;
+  assert.notEqual(html.trim(), "", "o painel sumia inteiro quando nada estava povoado");
+  assert.ok(html.includes("Sua fazenda hoje"), "perdeu o título");
+  assert.ok(html.includes("29°C"), "perdeu a temperatura — é o que o cliente pediu de volta");
+  assert.ok(html.includes("hm-amb"), "perdeu a tira de tempo e lua");
+  assert.ok(html.includes("Viveiro 1"), "não disse qual viveiro está em preparo");
+  assert.ok(/em preparo/i.test(html), "não disse em que estado ele está");
+  assert.equal(html.includes("Biomassa estimada"), false,
+    "biomassa aqui seria 0 kg, e zero com cara de número é pior que não mostrar");
+  assert.equal(html.includes("Peso médio"), false);
+});
+
+test("painel: com cultivo, nada muda — nem quando há viveiro em preparo junto",()=>{
+  /* A reorganização do desenho em pedaços não pode mexer no painel de quem
+     tem cultivo. Conferido também byte a byte contra a main, no navegador. */
+  const a=load();
+  const fazenda = `[{id:'g', nome:'Grande', dataPovoamento:'2026-08-01', dataPreparacao:'2026-07-25',
+      totalPovoado:200000, cicloId:'cg', custos:[{id:'c1', data:'2026-09-01', valor:5000, cicloId:'cg'}],
+      biometrias:[{data:'2026-10-01', gramatura:10}], racoes:[{data:'2026-11-13', racao:36}]},
+     {id:'n', nome:'Novo', dataPreparacao:'2026-11-10', cicloId:'cn', custos:[], biometrias:[], racoes:[]}]`;
+  a.run(`_clima = {emoji:'🌤', temp:29, descricao:'Parcialmente nublado'};
+         viveiros = ${fazenda}; _painelFazenda();`);
+  const html = a.get("painel-fazenda").innerHTML;
+  assert.ok(html.includes("Biomassa estimada"), "o painel de cultivo tem de continuar inteiro");
+  assert.ok(html.includes("Em cultivo"));
+  assert.ok(html.includes("Peso médio"));
+  assert.ok(html.includes("Investido"));
+  assert.equal(html.includes("em preparo"), false,
+    "o painel de cultivo não ganhou linha nova: não foi isso que o cliente pediu");
+});
+
 // ── Faixa de preços do camarão ──────────────────────────────────────────────
 // A regra que importa: PREÇO VELHO É PIOR QUE PREÇO NENHUM. Um produtor que
 // negocia com número de três semanas atrás e se dá mal culpa o app, com razão.
