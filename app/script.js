@@ -2131,10 +2131,30 @@ function _fitaPrecosNaInicial(saindoDaInicial) {
  */
 function _resumoFazenda(lista, hojeYmd) {
   const r = { emCultivo: 0, semRacao: 0, biomassa: 0, investido: 0, pesoMedio: 0,
-              lucroAno: 0, ciclosAno: 0 };
+              lucroAno: 0, ciclosAno: 0,
+              // Contados à parte, de propósito: `emCultivo` quer dizer POVOADO,
+              // e há teste que fixa isso. Viveiro em preparo entra aqui.
+              emPreparo: 0, semCiclo: 0, preparos: [], investidoPreparo: 0 };
   let pesoPonderado = 0;
   (lista || []).forEach((v) => {
-    if (!v || !v.dataPovoamento) return;
+    if (!v) return;
+    if (!v.dataPovoamento) {
+      /* Antes a função simplesmente ignorava quem não está povoado, e o painel
+         da tela inicial sumia inteiro quando a fazenda estava toda em preparo:
+         sem data, sem temperatura, sem lua — justamente nos dias em que o
+         produtor mais olha o tempo para decidir quando povoar. */
+      if (v.dataPreparacao) {
+        r.emPreparo++;
+        r.preparos.push({
+          nome: v.nome || "Viveiro",
+          dias: calcularDiasCultivo(v.dataPreparacao, hojeYmd),
+        });
+        r.investidoPreparo += _custosCicloAtivo(v, v.cicloId, v.dataPreparacao, hojeYmd).total;
+      } else {
+        r.semCiclo++;
+      }
+      return;
+    }
     r.emCultivo++;
     if (!(v.racoes || []).some(x => String(x.data).substring(0, 10) === hojeYmd)) r.semRacao++;
 
@@ -2155,6 +2175,8 @@ function _resumoFazenda(lista, hojeYmd) {
   // Média PONDERADA pela biomassa: na simples, um viveirinho pequeno puxava o
   // número da fazenda inteira.
   r.pesoMedio = r.biomassa > 0 ? pesoPonderado / r.biomassa : 0;
+  // O que está em preparo há mais tempo primeiro: é o que povoa antes.
+  r.preparos.sort((a, b) => b.dias - a.dias);
 
   // Lucro do ano: só ciclos ENCERRADOS neste ano. Cultivo em andamento ainda
   // não vendeu, e contar estimativa como lucro realizado seria mentir para
@@ -2384,20 +2406,28 @@ function _painelFazenda() {
   const hoje = _hojeLocal();
   const r = _resumoFazenda(viveiros, hoje);
 
-  // Sem viveiro em cultivo não há o que resumir: painel zerado não informa,
-  // só ocupa a tela do cliente novo.
-  if (r.emCultivo === 0) { alvo.innerHTML = ""; return; }
+  /* O painel só desaparece para quem ainda NÃO TEM VIVEIRO NENHUM: aí ele seria
+     uma caixa de zeros na tela de quem acabou de entrar, que foi o motivo de a
+     trava existir.
+
+     A trava era `r.emCultivo === 0`, e isso é outra coisa: a fazenda que tem
+     viveiro em preparo, ou entre ciclos, perdia o painel inteiro — data, tempo
+     e lua junto. Justamente nos dias de decidir quando povoar, que é quando se
+     olha o tempo. Agora essa fazenda recebe o painel no estado em que ela está,
+     em vez de tela vazia. */
+  if (!(viveiros || []).length) { alvo.innerHTML = ""; return; }
 
   // A lista muda de tamanho conforme a fazenda ganha histórico, então o índice
   // guardado pode apontar pra um cartão que não existe mais.
   const cards = _insightsFazenda(viveiros, hoje, r);
-  const idx = Math.min(_insightAtual, cards.length - 1);
+  const idx = Math.max(0, Math.min(_insightAtual, cards.length - 1));
   const card = cards[idx];
 
   const amb = _ambienteCards(Date.now());
 
-  alvo.innerHTML = `
-    <div class="hm-painel">
+  // Topo e tira do ambiente são os mesmos nos dois estados: é o que o produtor
+  // vem buscar na tela inicial, tenha ele cultivo em andamento ou não.
+  const _topo = `
       <div class="hm-painel-topo">
         <span class="hm-painel-titulo">Sua fazenda hoje</span>
         <span class="hm-painel-data">${formatarData(hoje)}</span>
@@ -2406,12 +2436,9 @@ function _painelFazenda() {
         <button class="hm-amb-item" onclick="mostrarClimaLua()" aria-label="Ver o tempo e a lua">
           <span class="hm-amb-ico">${c.emoji}</span>
           <span class="hm-amb-txt"><b>${_esc(c.titulo)}</b>${c.sub ? `<small>${_esc(c.sub)}</small>` : ""}</span>
-        </button>`).join("")}</div>
-      <div class="hm-herois">
-        <div class="hm-heroi">
-          <small>Biomassa estimada</small>
-          <b>${formatarNumeroBR(r.biomassa, 0)}<i>kg</i></b>
-        </div>
+        </button>`).join("")}</div>`;
+
+  const _cartaoInsight = card ? `
         <button class="hm-heroi hm-heroi-lucro hm-heroi-btn" onclick="_insightTrocar()"
                 ${cards.length > 1 ? `aria-label="Tocar para ver outro número"` : ""}>
           <small>${card.rotulo}</small>
@@ -2419,7 +2446,49 @@ function _painelFazenda() {
           ${card.nota ? `<em>${_esc(card.nota)}</em>` : ""}
           ${cards.length > 1 ? `<span class="hm-bolinhas">${cards.map((_, i) =>
             `<i class="${i === idx ? "ativa" : ""}"></i>`).join("")}</span>` : ""}
-        </button>
+        </button>` : "";
+
+  /* ── Fazenda sem nenhum viveiro povoado ──────────────────────────────────
+     Biomassa, peso médio e FCA aqui seriam zeros, e zero com cara de número é
+     pior que não mostrar: o produtor lê "0 kg" e fica sem saber se é a conta
+     ou a realidade. Então o lugar deles recebe o que de fato está acontecendo
+     — quantos viveiros em preparo e há quantos dias — e o cartão de histórico
+     continua do lado, porque quem está entre ciclos tem histórico para ver. */
+  if (r.emCultivo === 0) {
+    const emEspera = r.emPreparo > 0;
+    const lista = r.preparos.slice(0, 3).map(p =>
+      `<span><b>${_esc(p.nome)}</b> &middot; ${p.dias > 0 ? `${p.dias} dia${p.dias !== 1 ? "s" : ""} em preparo` : "preparo iniciado hoje"}</span>`).join("");
+    const resto = r.preparos.length - 3;
+    alvo.innerHTML = `
+    <div class="hm-painel">
+      ${_topo}
+      <div class="hm-herois">
+        <div class="hm-heroi">
+          <small>${emEspera ? "Em preparo" : "Viveiros"}</small>
+          <b>${emEspera ? r.emPreparo : r.semCiclo}<i>viv.</i></b>
+        </div>
+        ${_cartaoInsight}
+      </div>
+      <div class="hm-preparo">
+        ${emEspera
+          ? lista + (resto > 0 ? `<span>e mais ${resto}</span>` : "") +
+            (r.investidoPreparo > 0 ? `<span class="hm-preparo-inv">Investido no preparo <b>${_reaisCurto(r.investidoPreparo)}</b></span>` : "")
+          : `<span>Nenhum ciclo iniciado. Comece pela preparação do viveiro.</span>`}
+      </div>
+    </div>`;
+    if (cards.length > 1) _insightAgendarAuto();
+    return;
+  }
+
+  alvo.innerHTML = `
+    <div class="hm-painel">
+      ${_topo}
+      <div class="hm-herois">
+        <div class="hm-heroi">
+          <small>Biomassa estimada</small>
+          <b>${formatarNumeroBR(r.biomassa, 0)}<i>kg</i></b>
+        </div>
+        ${_cartaoInsight}
       </div>
       <div class="hm-risco"></div>
       <div class="hm-nums">
