@@ -469,3 +469,15 @@ body.tema-escuro .inst-ico { background: #26463a; }
 body.tema-escuro .inst-ico svg { stroke: #7fe3b4; }
 body.tema-escuro .inst-txt b { color: #e5e7eb; }
 body.tema-escuro .inst-txt small { color: #9ab3a8; }
+
+/* ── O que a fazenda está fazendo quando não há cultivo ────────────────────
+   Ocupa, no painel "Sua fazenda hoje", o lugar dos três números de cultivo.
+   Mesmo tom de rótulo do resto do painel, para pertencer ao bloco em vez de
+   parecer enxerto. Uma linha por viveiro em preparo, no máximo três mais o
+   "e mais N" — o painel é soma, não lista, e fazenda com trinta viveiros em
+   preparo não pode virar uma coluna de trinta linhas na tela inicial. */
+.hm-preparo { display: flex; flex-direction: column; gap: 3px; margin-top: 2px; }
+.hm-preparo span { font-size: 12.5px; font-weight: 600; color: rgba(205,240,233,.72); line-height: 1.35;
+                   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hm-preparo span b { font-weight: 800; color: #fff; }
+.hm-preparo-inv { margin-top: 4px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,.10); }
