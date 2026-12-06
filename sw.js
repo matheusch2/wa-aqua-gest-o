@@ -260,7 +260,19 @@ async function desenhoGuardadoPrimeiro(req) {
     const resposta = await fetch(req);
     if (resposta && resposta.ok && resposta.type === "basic") {
       const copia = resposta.clone();
-      caches.open(CACHE).then((c) => c.put(req, copia)).catch(() => {});
+      /* AGUARDA a gravação antes de responder.
+         Solto, como era, a resposta voltava antes de o desenho estar guardado:
+         um segundo pedido do MESMO desenho, feito nesse intervalo, não achava
+         nada no cache e ia à rede outra vez. Numa tela que abre vários
+         desenhos de uma vez — e é o caso da tela inicial — isso é a promessa
+         "desenho guardado não volta à rede" valendo só quando a máquina está
+         rápida o bastante.
+         Medido: atrasando esta gravação em 80 ms, três pedidos do mesmo
+         desenho viravam três idas ao servidor. Com o await, uma só, com o
+         mesmo atraso. Foi assim que o teste caiu na integração, numa máquina
+         mais lenta que a de desenvolvimento, sem nada a ver com a mudança que
+         estava sendo testada. */
+      await caches.open(CACHE).then((c) => c.put(req, copia)).catch(() => {});
     }
     if (resposta && resposta.status >= 400) {
       const reserva = await reservaGuardada(req);
