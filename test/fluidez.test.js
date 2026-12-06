@@ -431,6 +431,163 @@ test("painel: fazenda vazia devolve zeros, sem quebrar",()=>{
   }
 });
 
+/* ── O painel não some quando a fazenda está em preparo ────────────────────
+   A trava de desenho era `emCultivo === 0`, e isso não é "fazenda vazia": é
+   também a fazenda inteira em preparo, ou entre ciclos. Essa perdia o painel
+   inteiro — data, temperatura e lua junto —, justamente nos dias em que se
+   olha o tempo para decidir quando povoar. O cliente reclamou disso.
+
+   `emCultivo` continua querendo dizer POVOADO (o teste acima fixa isso); quem
+   está em preparo é contado à parte.                                        */
+
+test("painel: viveiro em preparo é contado à parte, sem mexer em emCultivo",()=>{
+  const a=load();
+  a.run(`__f = (${fazendaDeTeste.toString()})(); __r = _resumoFazenda(__f, '2026-11-13');`);
+  assert.equal(a.run('__r.emCultivo'), 2, "o significado de emCultivo não pode mudar");
+  assert.equal(a.run('__r.emPreparo'), 1, "o 'Vazio' está em preparo desde 01/11");
+  assert.equal(a.run('__r.preparos.length'), 1);
+  assert.equal(a.run('__r.preparos[0].nome'), "Vazio");
+  assert.equal(a.run('__r.preparos[0].dias'), 13, "de 01/11 a 13/11, pela conta de dias do app");
+});
+
+test("painel: viveiro cadastrado sem ciclo nenhum entra em semCiclo",()=>{
+  const a=load();
+  a.run(`__r = _resumoFazenda([{nome:'Novo'}], '2026-11-13');`);
+  assert.equal(a.run('__r.emCultivo'), 0);
+  assert.equal(a.run('__r.emPreparo'), 0);
+  assert.equal(a.run('__r.semCiclo'), 1);
+});
+
+test("painel: os em preparo vêm do mais antigo para o mais novo",()=>{
+  // O mais antigo é o que povoa primeiro: é o que interessa ver no alto.
+  const a=load();
+  a.run(`__r = _resumoFazenda([
+    {nome:'B', dataPreparacao:'2026-11-10'},
+    {nome:'A', dataPreparacao:'2026-11-01'},
+    {nome:'C', dataPreparacao:'2026-11-12'}], '2026-11-13');`);
+  assert.equal(a.run('__r.preparos.map(p=>p.nome).join()'), "A,B,C");
+});
+
+test("painel: custo lançado no preparo é somado à parte do investido",()=>{
+  /* `investido` é dos ciclos em cultivo e tem teste fixando o valor. O gasto
+     de quem ainda está preparando entra num campo próprio, senão aparecia
+     R$ 0 na tela de quem acabou de pagar o calcário. */
+  const a=load();
+  a.run(`__r = _resumoFazenda([{nome:'P', dataPreparacao:'2026-11-01', cicloId:'cp',
+    custos:[{id:'k', data:'2026-11-05', valor:840.5, cicloId:'cp'}]}], '2026-11-13');`);
+  assert.equal(a.run('__r.investido'), 0, "preparo não entra no investido do cultivo");
+  assert.ok(a.run('__r.investidoPreparo') >= 840, `veio ${a.run('__r.investidoPreparo')}`);
+});
+
+test("painel: some só para quem não tem viveiro nenhum",()=>{
+  const a=load();
+  a.run(`viveiros = []; _painelFazenda();`);
+  assert.equal(a.get("painel-fazenda").innerHTML, "",
+    "cliente novo, sem viveiro: o painel seria uma caixa de zeros");
+});
+
+test("painel: fazenda toda em preparo continua com painel, data e ambiente",()=>{
+  const a=load();
+  a.run(`_clima = {emoji:'🌤', temp:29, descricao:'Parcialmente nublado'};
+         viveiros = [{id:'a', nome:'Viveiro 1', dataPreparacao:'2026-11-01',
+                      cicloId:'c1', custos:[], biometrias:[], racoes:[]}];
+         _painelFazenda();`);
+  const html = a.get("painel-fazenda").innerHTML;
+  assert.notEqual(html.trim(), "", "o painel sumia inteiro quando nada estava povoado");
+  assert.ok(html.includes("Sua fazenda hoje"), "perdeu o título");
+  assert.ok(html.includes("29°C"), "perdeu a temperatura — é o que o cliente pediu de volta");
+  assert.ok(html.includes("hm-amb"), "perdeu a tira de tempo e lua");
+  assert.ok(html.includes("Viveiro 1"), "não disse qual viveiro está em preparo");
+  assert.ok(/em preparo/i.test(html), "não disse em que estado ele está");
+  assert.equal(html.includes("Biomassa estimada"), false,
+    "biomassa aqui seria 0 kg, e zero com cara de número é pior que não mostrar");
+  assert.equal(html.includes("Peso médio"), false);
+});
+
+test("painel: em preparo SEM histórico não mostra cartão vazio",()=>{
+  /* "Lucro 2026 — nenhum ciclo fechado" é um quarto do painel dizendo que não
+     tem o que dizer, e o traço verde parece defeito. Fazenda nova, na primeira
+     preparação, não tem o que rodiziar. */
+  const a=load();
+  a.run(`_clima = {emoji:'🌤', temp:29, descricao:'Parcialmente nublado'};
+         viveiros = [{id:'a', nome:'Viveiro 1', dataPreparacao:'2026-11-01',
+                      cicloId:'c1', custos:[], biometrias:[], racoes:[], ciclosFinalizados:[]}];
+         _painelFazenda();`);
+  const html = a.get("painel-fazenda").innerHTML;
+  assert.ok(html.includes("Em preparo"), "o painel tem de continuar no ar");
+  assert.equal(html.includes("nenhum ciclo fechado"), false, "o cartão vazio voltou");
+  assert.equal(html.includes("hm-heroi-btn"), false, "não há cartão para tocar");
+  assert.ok(html.includes("hm-herois-um"),
+    "sem cartão ao lado, a contagem ocupa a linha inteira");
+});
+
+test("painel: em preparo COM histórico mostra o cartão e o rodízio",()=>{
+  // A fazenda entre ciclos tem o que ver: é para isso que o cartão existe.
+  const a=load();
+  const ciclo = (n,lab) => `{cicloId:'f${n}', nomeViveiro:'Viveiro 1', laboratorio:'${lab}',
+     dataPovoamento:'2026-0${n}-01', dataEncerramento:'2026-0${n + 2}-15',
+     producaoTotal:1300, producaoFinal:1300, pesoFinal:12, fca:1.${30 + n},
+     precoVenda:28, custoTotal:9000, despescas:[], biometrias:[], tamanho:'0.6'}`;
+  a.run(`_clima = {emoji:'🌤', temp:29, descricao:'x'};
+         viveiros = [{id:'a', nome:'Viveiro 1', dataPreparacao:'2026-11-01', cicloId:'c1',
+           custos:[], biometrias:[], racoes:[],
+           ciclosFinalizados:[${ciclo(1,"Aquatec")}, ${ciclo(2,"Larvax")}, ${ciclo(3,"Aquatec")}]}];
+         _painelFazenda();`);
+  const html = a.get("painel-fazenda").innerHTML;
+  assert.ok(html.includes("Em preparo"));
+  assert.ok(html.includes("hm-heroi-btn"), "a fazenda entre ciclos perdeu o cartão de histórico");
+  assert.ok(html.includes("hm-bolinhas"), "perdeu o rodízio");
+  assert.equal(html.includes("hm-herois-um"), false, "com cartão, as duas colunas voltam");
+});
+
+test("painel: o rodízio conta só os cartões que estão na tela",()=>{
+  /* O caso que separa as duas contagens: histórico do ANO PASSADO. "Lucro 2026"
+     entra vazio (nenhum ciclo fechado este ano) e "Melhor lab." entra cheio —
+     dois cartões ao todo, um só na tela. Contando os dois, um toque em cada
+     volta levaria a um cartão que não existe ali, e o botão não mudaria nada:
+     a pessoa lê isso como quebrado. */
+  const a=load();
+  const ciclo = (n,lab) => `{cicloId:'f${n}', nomeViveiro:'Viveiro 1', laboratorio:'${lab}',
+     dataPovoamento:'2025-0${n}-01', dataEncerramento:'2025-0${n + 2}-15',
+     producaoTotal:1300, producaoFinal:1300, pesoFinal:12, fca:1.3,
+     precoVenda:28, custoTotal:9000, despescas:[], biometrias:[], tamanho:'0.6'}`;
+  const fazenda = `[{id:'a', nome:'Viveiro 1', dataPreparacao:'2026-11-01', cicloId:'c1',
+     custos:[], biometrias:[], racoes:[],
+     ciclosFinalizados:[${ciclo(1,"Aquatec")}, ${ciclo(2,"Larvax")}, ${ciclo(3,"Aquatec")}]}]`;
+  a.run(`viveiros = ${fazenda};`);
+  // Dois no catálogo, um só com base.
+  assert.equal(a.run(`_insightsFazenda(viveiros,'2026-11-13',_resumoFazenda(viveiros,'2026-11-13')).length`), 2);
+  assert.equal(a.run(`_insightsFazenda(viveiros,'2026-11-13',_resumoFazenda(viveiros,'2026-11-13')).filter(c=>!c.vazio).length`), 1);
+
+  a.run(`_insightAtual = 0; _painelFazenda(); _insightTrocar();`);
+  assert.equal(a.run('_insightAtual'), 0,
+    "avançou para um cartão que não está na tela: o toque não mudaria nada");
+
+  // E o que está na tela é o cartão com base, não o vazio.
+  const html = a.get("painel-fazenda").innerHTML;
+  assert.ok(html.includes("Melhor lab."), html.slice(0, 300));
+  assert.equal(html.includes("nenhum ciclo fechado"), false);
+});
+
+test("painel: com cultivo, nada muda — nem quando há viveiro em preparo junto",()=>{
+  /* A reorganização do desenho em pedaços não pode mexer no painel de quem
+     tem cultivo. Conferido também byte a byte contra a main, no navegador. */
+  const a=load();
+  const fazenda = `[{id:'g', nome:'Grande', dataPovoamento:'2026-08-01', dataPreparacao:'2026-07-25',
+      totalPovoado:200000, cicloId:'cg', custos:[{id:'c1', data:'2026-09-01', valor:5000, cicloId:'cg'}],
+      biometrias:[{data:'2026-10-01', gramatura:10}], racoes:[{data:'2026-11-13', racao:36}]},
+     {id:'n', nome:'Novo', dataPreparacao:'2026-11-10', cicloId:'cn', custos:[], biometrias:[], racoes:[]}]`;
+  a.run(`_clima = {emoji:'🌤', temp:29, descricao:'Parcialmente nublado'};
+         viveiros = ${fazenda}; _painelFazenda();`);
+  const html = a.get("painel-fazenda").innerHTML;
+  assert.ok(html.includes("Biomassa estimada"), "o painel de cultivo tem de continuar inteiro");
+  assert.ok(html.includes("Em cultivo"));
+  assert.ok(html.includes("Peso médio"));
+  assert.ok(html.includes("Investido"));
+  assert.equal(html.includes("em preparo"), false,
+    "o painel de cultivo não ganhou linha nova: não foi isso que o cliente pediu");
+});
+
 // ── Faixa de preços do camarão ──────────────────────────────────────────────
 // A regra que importa: PREÇO VELHO É PIOR QUE PREÇO NENHUM. Um produtor que
 // negocia com número de três semanas atrás e se dá mal culpa o app, com razão.
