@@ -481,3 +481,6 @@ body.tema-escuro .inst-txt small { color: #9ab3a8; }
                    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hm-preparo span b { font-weight: 800; color: #fff; }
 .hm-preparo-inv { margin-top: 4px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,.10); }
+/* Sem histórico não há cartão ao lado: a contagem ocupa a linha inteira em vez
+   de deixar meia linha vazia. */
+.hm-herois-um { grid-template-columns: minmax(0, 1fr); }

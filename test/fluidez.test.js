@@ -504,6 +504,71 @@ test("painel: fazenda toda em preparo continua com painel, data e ambiente",()=>
   assert.equal(html.includes("Peso médio"), false);
 });
 
+test("painel: em preparo SEM histórico não mostra cartão vazio",()=>{
+  /* "Lucro 2026 — nenhum ciclo fechado" é um quarto do painel dizendo que não
+     tem o que dizer, e o traço verde parece defeito. Fazenda nova, na primeira
+     preparação, não tem o que rodiziar. */
+  const a=load();
+  a.run(`_clima = {emoji:'🌤', temp:29, descricao:'Parcialmente nublado'};
+         viveiros = [{id:'a', nome:'Viveiro 1', dataPreparacao:'2026-11-01',
+                      cicloId:'c1', custos:[], biometrias:[], racoes:[], ciclosFinalizados:[]}];
+         _painelFazenda();`);
+  const html = a.get("painel-fazenda").innerHTML;
+  assert.ok(html.includes("Em preparo"), "o painel tem de continuar no ar");
+  assert.equal(html.includes("nenhum ciclo fechado"), false, "o cartão vazio voltou");
+  assert.equal(html.includes("hm-heroi-btn"), false, "não há cartão para tocar");
+  assert.ok(html.includes("hm-herois-um"),
+    "sem cartão ao lado, a contagem ocupa a linha inteira");
+});
+
+test("painel: em preparo COM histórico mostra o cartão e o rodízio",()=>{
+  // A fazenda entre ciclos tem o que ver: é para isso que o cartão existe.
+  const a=load();
+  const ciclo = (n,lab) => `{cicloId:'f${n}', nomeViveiro:'Viveiro 1', laboratorio:'${lab}',
+     dataPovoamento:'2026-0${n}-01', dataEncerramento:'2026-0${n + 2}-15',
+     producaoTotal:1300, producaoFinal:1300, pesoFinal:12, fca:1.${30 + n},
+     precoVenda:28, custoTotal:9000, despescas:[], biometrias:[], tamanho:'0.6'}`;
+  a.run(`_clima = {emoji:'🌤', temp:29, descricao:'x'};
+         viveiros = [{id:'a', nome:'Viveiro 1', dataPreparacao:'2026-11-01', cicloId:'c1',
+           custos:[], biometrias:[], racoes:[],
+           ciclosFinalizados:[${ciclo(1,"Aquatec")}, ${ciclo(2,"Larvax")}, ${ciclo(3,"Aquatec")}]}];
+         _painelFazenda();`);
+  const html = a.get("painel-fazenda").innerHTML;
+  assert.ok(html.includes("Em preparo"));
+  assert.ok(html.includes("hm-heroi-btn"), "a fazenda entre ciclos perdeu o cartão de histórico");
+  assert.ok(html.includes("hm-bolinhas"), "perdeu o rodízio");
+  assert.equal(html.includes("hm-herois-um"), false, "com cartão, as duas colunas voltam");
+});
+
+test("painel: o rodízio conta só os cartões que estão na tela",()=>{
+  /* O caso que separa as duas contagens: histórico do ANO PASSADO. "Lucro 2026"
+     entra vazio (nenhum ciclo fechado este ano) e "Melhor lab." entra cheio —
+     dois cartões ao todo, um só na tela. Contando os dois, um toque em cada
+     volta levaria a um cartão que não existe ali, e o botão não mudaria nada:
+     a pessoa lê isso como quebrado. */
+  const a=load();
+  const ciclo = (n,lab) => `{cicloId:'f${n}', nomeViveiro:'Viveiro 1', laboratorio:'${lab}',
+     dataPovoamento:'2025-0${n}-01', dataEncerramento:'2025-0${n + 2}-15',
+     producaoTotal:1300, producaoFinal:1300, pesoFinal:12, fca:1.3,
+     precoVenda:28, custoTotal:9000, despescas:[], biometrias:[], tamanho:'0.6'}`;
+  const fazenda = `[{id:'a', nome:'Viveiro 1', dataPreparacao:'2026-11-01', cicloId:'c1',
+     custos:[], biometrias:[], racoes:[],
+     ciclosFinalizados:[${ciclo(1,"Aquatec")}, ${ciclo(2,"Larvax")}, ${ciclo(3,"Aquatec")}]}]`;
+  a.run(`viveiros = ${fazenda};`);
+  // Dois no catálogo, um só com base.
+  assert.equal(a.run(`_insightsFazenda(viveiros,'2026-11-13',_resumoFazenda(viveiros,'2026-11-13')).length`), 2);
+  assert.equal(a.run(`_insightsFazenda(viveiros,'2026-11-13',_resumoFazenda(viveiros,'2026-11-13')).filter(c=>!c.vazio).length`), 1);
+
+  a.run(`_insightAtual = 0; _painelFazenda(); _insightTrocar();`);
+  assert.equal(a.run('_insightAtual'), 0,
+    "avançou para um cartão que não está na tela: o toque não mudaria nada");
+
+  // E o que está na tela é o cartão com base, não o vazio.
+  const html = a.get("painel-fazenda").innerHTML;
+  assert.ok(html.includes("Melhor lab."), html.slice(0, 300));
+  assert.equal(html.includes("nenhum ciclo fechado"), false);
+});
+
 test("painel: com cultivo, nada muda — nem quando há viveiro em preparo junto",()=>{
   /* A reorganização do desenho em pedaços não pode mexer no painel de quem
      tem cultivo. Conferido também byte a byte contra a main, no navegador. */
