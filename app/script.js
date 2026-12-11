@@ -16151,8 +16151,17 @@ async function conferirRestricaoCobranca() {
   if (tela) return true;
   const d = document.createElement('dialog');
   d.id = 'bloqueio-cobranca';
-  d.style.cssText = 'margin:auto;max-width:min(90vw,420px);padding:24px;border:0;border-radius:16px';
-  d.innerHTML = '<h2>Sistema bloqueado por falta de pagamento</h2><p>Realize o pagamento para desbloquear o sistema.</p><button type="button">Pagar via Pix</button> <a target="_blank" rel="noopener">Falar no WhatsApp</a><p role="status"></p>';
+  d.setAttribute('aria-labelledby','titulo-bloqueio');
+  d.innerHTML = `
+    <header class="cobranca-capa"><span>WA Aqua Gestão</span></header>
+    <div class="cobranca-conteudo">
+      <h2 id="titulo-bloqueio">Acesso bloqueado</h2>
+      <p class="cobranca-texto">Regularize o pagamento para voltar a acessar seus viveiros.</p>
+      <button type="button">Pagar via Pix</button>
+      <a target="_blank" rel="noopener">Falar no WhatsApp</a>
+      <p role="status"></p>
+      <details hidden><summary></summary></details>
+    </div>`;
   const lista = document.createElement('ul');
   lista.setAttribute('aria-label','Meus viveiros');
   for (const nome of data.viveiros || []) {
@@ -16160,7 +16169,13 @@ async function conferirRestricaoCobranca() {
     item.textContent = nome;
     lista.append(item);
   }
-  if (lista.childElementCount) d.querySelector('p').after(lista);
+  if (lista.childElementCount) {
+    const grupo = d.querySelector('details');
+    grupo.hidden = false;
+    grupo.open = lista.childElementCount <= 3;
+    grupo.querySelector('summary').textContent = 'Meus viveiros (' + lista.childElementCount + ')';
+    grupo.append(lista);
+  }
   d.querySelector('a').href = 'https://wa.me/'+_WHATSAPP_COMERCIAL+'?text='+encodeURIComponent('Olá! Preciso regularizar o pagamento para desbloquear meu WA Aqua.');
   d.addEventListener('cancel',e=>e.preventDefault());
   document.body.append(d);
