@@ -106,7 +106,7 @@ Deno.serve(async (req) => {
     }
 
     const {data: anterior, error: erroAssinatura} = await admin.from("assinaturas")
-      .select("plano,status,proximo_vencimento,asaas_subscription_id")
+      .select("plano,ciclo,status,proximo_vencimento,asaas_subscription_id,asaas_customer_id")
       .eq("user_id", user.id).maybeSingle();
     if (erroAssinatura) return responde({error:"Não foi possível conferir seu plano. Tente novamente."},503);
     const hoje = new Intl.DateTimeFormat("en-CA", {timeZone:"America/Fortaleza",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
@@ -130,7 +130,24 @@ Deno.serve(async (req) => {
       if (res.status !== 404) {
         const sub = res.ok ? await res.json().catch(()=>null) : null;
         if (!sub || sub.id !== idSub) return responde({error:"Não foi possível conferir a recorrência no Asaas. Nenhum Pix foi gerado."},503);
-        if (sub.deleted !== true && sub.status === "ACTIVE") return responde({error:"Já existe uma assinatura recorrente ativa no Asaas. Confira a forma de pagamento antes de gerar um Pix."},409);
+        if (sub.deleted !== true && sub.status === "ACTIVE") {
+          if (!troca && anterior.plano === p.chave && anterior.ciclo === ciclo &&
+              anterior.asaas_customer_id && sub.customer === anterior.asaas_customer_id) {
+            const lista = await asaas("/subscriptions/"+encodeURIComponent(idSub)+"/payments?status=OVERDUE","GET");
+            const vencidas = (lista.data || []).filter((item: any) =>
+              item.subscription === idSub && item.customer === sub.customer &&
+              item.status === "OVERDUE" && item.deleted !== true &&
+              item.dueDate === anterior.proximo_vencimento);
+            if (vencidas.length === 1 && typeof vencidas[0].invoiceUrl === "string") {
+              const url = new URL(vencidas[0].invoiceUrl);
+              if (url.protocol === "https:" && ["asaas.com","www.asaas.com","sandbox.asaas.com"].includes(url.host) &&
+                  !url.username && !url.password && url.pathname.startsWith("/i/")) {
+                return responde({url:url.href, fatura_existente:true});
+              }
+            }
+          }
+          return responde({error:"Há uma recorrência ativa. Fale no WhatsApp para conferir a cobrança existente."},409);
+        }
         if (sub.deleted !== true && !["INACTIVE","EXPIRED"].includes(sub.status)) return responde({error:"Não foi possível confirmar a situação da assinatura. Nenhum Pix foi gerado."},503);
       }
     }
