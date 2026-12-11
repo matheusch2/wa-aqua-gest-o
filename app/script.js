@@ -16153,7 +16153,15 @@ async function conferirRestricaoCobranca() {
   d.id = 'bloqueio-cobranca';
   d.style.cssText = 'margin:auto;max-width:min(90vw,420px);padding:24px;border:0;border-radius:16px';
   d.innerHTML = '<h2>Sistema bloqueado por falta de pagamento</h2><p>Realize o pagamento para desbloquear o sistema.</p><button type="button">Pagar via Pix</button> <a target="_blank" rel="noopener">Falar no WhatsApp</a><p role="status"></p>';
-  d.querySelector('a').href = _linkWhatsAppPlano(data.plano || '',data.ciclo || '');
+  const lista = document.createElement('ul');
+  lista.setAttribute('aria-label','Meus viveiros');
+  for (const nome of data.viveiros || []) {
+    const item = document.createElement('li');
+    item.textContent = nome;
+    lista.append(item);
+  }
+  if (lista.childElementCount) d.querySelector('p').after(lista);
+  d.querySelector('a').href = 'https://wa.me/'+_WHATSAPP_COMERCIAL+'?text='+encodeURIComponent('Olá! Preciso regularizar o pagamento para desbloquear meu WA Aqua.');
   d.addEventListener('cancel',e=>e.preventDefault());
   document.body.append(d);
   d.showModal();

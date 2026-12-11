@@ -1,7 +1,7 @@
 BEGIN;
 CREATE FUNCTION public.minha_restricao_cobranca() RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
- SELECT (SELECT jsonb_build_object('plano',a.plano,'ciclo',a.ciclo)
+ SELECT (SELECT jsonb_build_object('plano',a.plano,'ciclo',a.ciclo, 'viveiros', coalesce((select jsonb_agg(v.nome order by v.nome,v.id) from public.viveiros v where v.user_id=a.user_id and v.ativo is true),'[]'::jsonb))
  FROM public.assinaturas a WHERE a.user_id=auth.uid() AND
  (a.bloqueio_admin_em IS NOT NULL OR (a.plano <> 'gratis' AND
  a.proximo_vencimento < (now() AT TIME ZONE 'America/Fortaleza')::date)))
