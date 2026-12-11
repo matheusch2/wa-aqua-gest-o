@@ -8359,12 +8359,14 @@ async function assinarNoCartao(chaveEnc, botao, metodo = 'cartao', troca = null)
     restaurar();
 
     if (!resp.ok || !r.url) {
-      _toastErro(r.error || "Não consegui abrir o pagamento. Tente de novo.");
+      const aviso = document.querySelector('#bloqueio-cobranca [role="status"]');
+      if (aviso) aviso.textContent = r.error || "Não foi possível abrir o pagamento. Fale no WhatsApp.";
+      else _toastErro(r.error || "Não consegui abrir o pagamento. Tente de novo.");
       return;
     }
     // Navegação na mesma aba também funciona no Safari após o fetch.
     if(metodo!=='pix'){try{sessionStorage.removeItem('wa-pix:'+ses.session.user.id)}catch{}}
-    if(metodo==='pix'){try{sessionStorage.setItem('wa-pix:'+ses.session.user.id,new URL(r.url).searchParams.get('id')||'')}catch{}}
+    if(metodo==='pix' && !r.fatura_existente){try{sessionStorage.setItem('wa-pix:'+ses.session.user.id,new URL(r.url).searchParams.get('id')||'')}catch{}}
     window.location.assign(r.url);
   } catch (e) {
     restaurar();
@@ -16137,6 +16139,39 @@ function _aquecerArtes() {
   });
 }
 
+// O banco decide com a data de Fortaleza. O checkout continua acessível ao titular.
+async function conferirRestricaoCobranca() {
+  const {data, error} = await supabaseClient.rpc('minha_restricao_cobranca');
+  if (error) throw new Error('Não foi possível verificar a situação da assinatura.');
+  const tela = document.getElementById('bloqueio-cobranca');
+  if (!data) {
+    if (tela) location.reload();
+    return false;
+  }
+  if (tela) return true;
+  const d = document.createElement('dialog');
+  d.id = 'bloqueio-cobranca';
+  d.style.cssText = 'margin:auto;max-width:min(90vw,420px);padding:24px;border:0;border-radius:16px';
+  d.innerHTML = '<h2>Sistema bloqueado por falta de pagamento</h2><p>Realize o pagamento para desbloquear o sistema.</p><button type="button">Pagar via Pix</button> <a target="_blank" rel="noopener">Falar no WhatsApp</a><p role="status"></p>';
+  d.querySelector('a').href = _linkWhatsAppPlano(data.plano || '',data.ciclo || '');
+  d.addEventListener('cancel',e=>e.preventDefault());
+  document.body.append(d);
+  d.showModal();
+  d.querySelector('button').onclick = async e => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    try {
+      await carregarPlanos();
+      const plano = _planosCatalogo.find(p=>p.key===data.plano);
+      if (!plano || !plano[data.ciclo]) throw new Error('Fale no WhatsApp para verificar seu plano e valor.');
+      _planosCiclo = data.ciclo;
+      await assinarNoCartao(encodeURIComponent(plano.key),btn,'pix');
+    } catch (err) { d.querySelector('[role=status]').textContent=err.message; }
+    finally { btn.disabled=false; }
+  };
+  return true;
+}
+
 document.addEventListener("DOMContentLoaded", async () => {
   _armarFrasesSplash();
   // Antes de qualquer coisa: o buraco da faixa de preços já nasce do tamanho
@@ -16160,6 +16195,19 @@ document.addEventListener("DOMContentLoaded", async () => {
           <p style="margin:0;font-size:14px">Carregando...</p>
         </div>
       `;
+      let verificando = false;
+      const revisar = async () => {
+        if (document.hidden || verificando) return;
+        verificando = true;
+        try { await conferirRestricaoCobranca(); } finally { verificando = false; }
+      };
+      document.addEventListener('visibilitychange',()=>revisar().catch(console.warn));
+      setInterval(()=>revisar().catch(console.warn),30000);
+      if (await conferirRestricaoCobranca()) {
+        _esconderSplash();
+        if (new URLSearchParams(location.search).has('checkout_pix')) await waRetornoPix(true);
+        return;
+      }
       const carregouOk = await carregarViveiros(session.user);
       if (carregouOk === false) {
         // Carregamento essencial falhou: carregarViveiros já desenhou o aviso
