@@ -1,0 +1,61 @@
+#bloqueio-cobranca {
+  box-sizing: border-box;
+  margin: auto;
+  padding: 0;
+  width: min(28rem, calc(100% - 2rem));
+  max-height: 90vh;
+  max-height: 90dvh;
+  overflow: auto;
+  border: 0;
+  border-radius: 20px;
+  background: #fbfdfb;
+  color: #173e38;
+  box-shadow: 0 18px 70px #102d3440;
+  font: 1rem/1.45 system-ui, sans-serif;
+}
+#bloqueio-cobranca::backdrop { background: rgb(8 34 32 / 70%); }
+#bloqueio-cobranca .cobranca-capa {
+  display: flex;
+  align-items: flex-end;
+  padding: 18px 24px;
+  min-height: 64px;
+  background: linear-gradient(95deg, #073f39f5, #07473f80), url('../assets/viveiro.webp') center 52% / cover;
+  color: white;
+  font-weight: 700;
+}
+#bloqueio-cobranca .cobranca-conteudo { padding: clamp(18px, 5vw, 28px); }
+#bloqueio-cobranca h2 { margin: 0; font-size: clamp(24px, 6vw, 30px); line-height: 1.15; letter-spacing: -.035em; }
+#bloqueio-cobranca .cobranca-texto { margin: 9px 0 20px; color: #49635c; }
+#bloqueio-cobranca :is(button,a) {
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 14px;
+  border: 1px solid #09685c;
+  border-radius: 11px;
+  font: inherit;
+  font-weight: 650;
+  text-decoration: none;
+  cursor: pointer;
+}
+#bloqueio-cobranca button { background: #09685c; color: white; }
+#bloqueio-cobranca button:disabled { opacity: .7; cursor: wait; }
+#bloqueio-cobranca a { margin-top: 9px; background: white; color: #105a50; border-color: #b8d0c8; }
+#bloqueio-cobranca :focus-visible { outline: 3px solid #de9326; outline-offset: 2px; }
+#bloqueio-cobranca details { margin-top: 20px; padding-top: 14px; border-top: 1px solid #d6e3dd; }
+#bloqueio-cobranca summary { padding-block: 6px; font-weight: 600; cursor: pointer; }
+#bloqueio-cobranca ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 9px 0 0; padding: 0; list-style: none; }
+#bloqueio-cobranca li { padding: 4px 9px; border-radius: 7px; font-size: .9rem; background: #e9f1ed; overflow-wrap: anywhere; }
+#bloqueio-cobranca [role=status]:empty { margin: 0; }
+#bloqueio-cobranca .cobranca-sair {
+  margin-top: 6px;
+  border-color: transparent;
+  background: transparent;
+  color: #105a50;
+  font-size: .95rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#bloqueio-cobranca .cobranca-sair:active { background: #e9f1ed; }
