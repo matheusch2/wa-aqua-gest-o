@@ -16157,9 +16157,10 @@ async function conferirRestricaoCobranca() {
     <div class="cobranca-conteudo">
       <h2 id="titulo-bloqueio">Acesso bloqueado</h2>
       <p class="cobranca-texto">Regularize o pagamento para voltar a acessar seus viveiros.</p>
-      <button type="button">Pagar via Pix</button>
+      <button type="button" class="cobranca-pix">Pagar via Pix</button>
       <a target="_blank" rel="noopener">Falar no WhatsApp</a>
       <p role="status"></p>
+      <button type="button" class="cobranca-sair">Sair e acessar outra conta</button>
       <details hidden><summary></summary></details>
     </div>`;
   const lista = document.createElement('ul');
@@ -16180,7 +16181,8 @@ async function conferirRestricaoCobranca() {
   d.addEventListener('cancel',e=>e.preventDefault());
   document.body.append(d);
   d.showModal();
-  d.querySelector('button').onclick = async e => {
+  d.querySelector('.cobranca-sair').onclick = e => sairUsuario(e.currentTarget);
+  d.querySelector('.cobranca-pix').onclick = async e => {
     const btn = e.currentTarget;
     btn.disabled = true;
     try {

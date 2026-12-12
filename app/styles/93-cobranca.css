@@ -49,3 +49,13 @@
 #bloqueio-cobranca ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 9px 0 0; padding: 0; list-style: none; }
 #bloqueio-cobranca li { padding: 4px 9px; border-radius: 7px; font-size: .9rem; background: #e9f1ed; overflow-wrap: anywhere; }
 #bloqueio-cobranca [role=status]:empty { margin: 0; }
+#bloqueio-cobranca .cobranca-sair {
+  margin-top: 6px;
+  border-color: transparent;
+  background: transparent;
+  color: #105a50;
+  font-size: .95rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#bloqueio-cobranca .cobranca-sair:active { background: #e9f1ed; }
