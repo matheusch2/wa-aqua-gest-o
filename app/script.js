@@ -13204,7 +13204,7 @@ async function _varrerProtocolosSemanais(indexAlvo) {
     if (!v.dataPovoamento) continue;
     // Viveiro fora do plano é somente leitura: não lança custo automático nele.
     if (_viveiroForaDoLimite(index)) continue;
-    const prots = (v.protocolos || []).filter(p => p.ativo && p.tipo === "semanal" && Array.isArray(p.dias) && p.dias.length);
+    const prots = (v.protocolos || []).filter(p => p.ativo && ((p.tipo === "semanal" && Array.isArray(p.dias) && p.dias.length) || (p.tipo === "quinzenal" && p.inicio)));
     let alterou = false;
     for (const p of prots) {
       const produto = produtos.find(pr => pr.id === p.produtoId);
@@ -13222,8 +13222,8 @@ async function _varrerProtocolosSemanais(indexAlvo) {
       while (cur <= ultimoDia) {
         if (diasVaridos++ >= _MA_MAX_DIAS_VARREDURA) { _maTruncou = true; break; }
         const ds = _maYmd(cur);
-        if (p.dias.includes(cur.getDay())) {
-          const r = await _lancarCustoAuto(index, produto, Number(p.quantidadeG) || 0, ds, "Automático (semanal)");
+        if (_maAplicacaoNaData(p, ds, cur.getDay())) {
+          const r = await _lancarCustoAuto(index, produto, Number(p.quantidadeG) || 0, ds, p.tipo === "quinzenal" ? "Automático (quinzenal)" : "Automático (semanal)");
           if (r === "erro") { _maFalhou = true; break; }
           if (r === "ok") _maLancados++;
         }
@@ -13243,6 +13243,14 @@ async function _varrerProtocolosSemanais(indexAlvo) {
     _toastErro("Havia muitos dias em atraso no manejo automático. Parte foi lançada agora; abra o app novamente para continuar.");
   }
   return { lancados: _maLancados, falhou: _maFalhou, truncou: _maTruncou };
+}
+
+function _maAplicacaoNaData(p, data, diaSemana) {
+  if (p.tipo === "semanal") return p.dias.includes(diaSemana);
+  if (p.tipo !== "quinzenal" || !p.inicio || data < p.inicio) return false;
+  // As duas datas ISO representam dias civis em UTC, inclusive na virada do ano.
+  const dias = (Date.parse(data) - Date.parse(p.inicio)) / 86400000;
+  return dias % 14 === 0;
 }
 
 function _maResumoProtocolo(p) {
@@ -13311,7 +13319,7 @@ function abrirManejoAutomatico(index) {
               <span class="ma-item-nome">${_esc(prod ? prod.nome : (p.nomeProduto || "Produto removido"))}${orfao ? ` <span class="ma-badge-alerta">produto excluído</span>` : ""}</span>
               <span class="ma-item-regra">${orfao
                 ? "Não está lançando — o produto saiu dos Insumos. Edite para escolher outro, ou exclua o protocolo."
-                : `${p.tipo === "racao" ? "Atrelado à ração" : "Programado semanal"} · ${_maResumoProtocolo(p)}`}</span>
+                : `${p.tipo === "racao" ? "Atrelado à ração" : p.tipo === "quinzenal" ? "A cada 14 dias" : "Programado semanal"} · ${_maResumoProtocolo(p)}`}</span>
             </div>
             <div class="ma-item-acoes">
               ${orfao ? "" : `<button class="ma-toggle ${p.ativo ? "on" : ""}" onclick="toggleProtocolo(${index},'${_jsAttr(p.id)}', this)" title="${p.ativo ? "Pausar" : "Ativar"}"><span></span></button>`}
@@ -13424,7 +13432,7 @@ async function toggleProtocolo(index, protId, botao) {
   const ok = await salvarProtocolos(index);
   if (!ok) { p.ativo = !p.ativo; p.ultimoLancamento = marcaAntes; liberar(); return; } // desfaz na memória
   // Ao ATIVAR um manejo semanal, põe em dia os lançamentos — só deste viveiro.
-  if (p.ativo && p.tipo === "semanal") await aplicarProtocolosSemanais(index);
+  if (p.ativo && (p.tipo === "semanal" || p.tipo === "quinzenal")) await aplicarProtocolosSemanais(index);
   abrirManejoAutomatico(index); // redesenha a tela — a chavinha nova já vem liberada
 }
 
@@ -13459,6 +13467,7 @@ function abrirFormProtocolo(index, protId) {
         <select id="protTipo" onchange="_protToggleTipo()">
           <option value="racao" ${tipo === "racao" ? "selected" : ""}>Atrelado à ração (por kg)</option>
           <option value="semanal" ${tipo === "semanal" ? "selected" : ""}>Programado (dias da semana)</option>
+          <option value="quinzenal" ${tipo === "quinzenal" ? "selected" : ""}>Quinzenal (a cada 14 dias)</option>
         </select>
       </div>
 
@@ -13482,25 +13491,27 @@ function abrirFormProtocolo(index, protId) {
         </div>
       </div>
 
-      <div id="prot-semanal" style="display:${tipo === "semanal" ? "block" : "none"}">
+      <div id="prot-semanal" style="display:${tipo !== "racao" ? "block" : "none"}">
         <div class="campo-form">
           <div class="campo-label"><svg class="campo-icone" viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg><label>Quantidade por aplicação (g)</label></div>
-          <input type="text" inputmode="decimal" id="protQtd" step="any" oninput="_protPrevia()" placeholder="Ex: 250" value="${p && p.tipo === "semanal" ? p.quantidadeG : ""}">
+          <input type="text" inputmode="decimal" id="protQtd" step="any" oninput="_protPrevia()" placeholder="Ex: 250" value="${p && p.tipo !== "racao" ? p.quantidadeG : ""}">
         </div>
       </div>
 
       <div class="ma-previa" id="prot-previa"></div>
+      <div id="prot-dias" style="display:${tipo === "quinzenal" ? "none" : "block"}">
       <div class="campo-label" style="margin-bottom:6px"><label>Dias da semana</label></div>
       <div class="ma-dias">
         ${_MA_DIAS.map((d, i) => `<button type="button" class="ma-dia ${diasSel.includes(i) ? "sel" : ""}" data-dia="${i}" onclick="this.classList.toggle('sel'); _protPrevia()">${d}</button>`).join("")}
       </div>
       <p class="rc-print-dica" id="prot-dias-dica">Atrelado à ração: deixe vazio para aplicar sempre que lançar ração. Programado: selecione os dias.</p>
+      </div>
 
       <div class="campo-form" style="margin-top:12px">
-        <div class="campo-label"><svg class="campo-icone" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg><label>Aplicar a partir de (opcional)</label></div>
+        <div class="campo-label"><svg class="campo-icone" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg><label for="protInicio" id="prot-inicio-label">${tipo === "quinzenal" ? "Primeira aplicação" : "Aplicar a partir de (opcional)"}</label></div>
         <input type="date" id="protInicio" value="${p && p.inicio ? p.inicio : ""}">
       </div>
-      <p class="rc-print-dica">Deixe vazio para valer desde o início do cultivo.</p>
+      <p id="prot-inicio-dica" class="rc-print-dica">${tipo === "quinzenal" ? "A aplicação se repete a cada 14 dias a partir desta data." : "Deixe vazio para valer desde o início do cultivo."}</p>
 
       <label class="ma-check"><input type="checkbox" id="protRetroativo"> Aplicar aos dias anteriores (lança o que já passou)</label>
 
@@ -13514,8 +13525,11 @@ function abrirFormProtocolo(index, protId) {
 
 function _protToggleTipo() {
   const tipo = document.getElementById("protTipo").value;
+  document.getElementById("prot-dias").style.display = tipo === "quinzenal" ? "none" : "block";
+  document.getElementById("prot-inicio-label").textContent = tipo === "quinzenal" ? "Primeira aplicação" : "Aplicar a partir de (opcional)";
+  document.getElementById("prot-inicio-dica").textContent = tipo === "quinzenal" ? "A aplicação se repete a cada 14 dias a partir desta data." : "Deixe vazio para valer desde o início do cultivo.";
   document.getElementById("prot-racao").style.display = tipo === "racao" ? "block" : "none";
-  document.getElementById("prot-semanal").style.display = tipo === "semanal" ? "block" : "none";
+  document.getElementById("prot-semanal").style.display = tipo !== "racao" ? "block" : "none";
   _protPrevia();
 }
 
@@ -13545,6 +13559,10 @@ function _protPrevia() {
   } else {
     const qtd = parseDecimalBR(document.getElementById("protQtd")?.value) || 0;
     if (qtd <= 0) { el.innerHTML = ""; return; }
+    if (tipo === "quinzenal") {
+      el.innerHTML = `<b>${formatarNumeroBR(qtd, 0)} g</b> por aplicação · <b>${rs(qtd * porG)}</b> a cada 14 dias`;
+      return;
+    }
     const nDias = document.querySelectorAll(".ma-dia.sel").length || 1;
     el.innerHTML = `<b>${formatarNumeroBR(qtd, 0)} g</b> de ${_esc(prod.nome)} por aplicação
       · <b>${rs(qtd * porG)}</b> cada<br>
@@ -13600,9 +13618,10 @@ async function salvarProtocolo(index, protId, botao) {
   } else {
     const qtd = parseDecimalBR(document.getElementById("protQtd").value);
     if (!qtd || qtd <= 0) { erro("Informe a quantidade por aplicação."); return; }
-    if (dias.length === 0) { erro("Selecione ao menos um dia da semana."); return; }
+    if (tipo === "quinzenal" && !prot.inicio) { erro("Informe a data da primeira aplicação."); return; }
+    if (tipo === "semanal" && dias.length === 0) { erro("Selecione ao menos um dia da semana."); return; }
     prot.quantidadeG = qtd;
-    prot.dias = dias;
+    prot.dias = tipo === "quinzenal" ? [_maParse(prot.inicio).getDay()] : dias;
     // Retroativo: backfill desde o início; senão, começa de hoje em diante
     prot.ultimoLancamento = retro ? null : _maAddDias(hojeStr, -1);
   }
@@ -13620,7 +13639,7 @@ async function salvarProtocolo(index, protId, botao) {
   if (!ok) { restaurar(); return; }
   _toastSucesso("Manejo salvo!");
   // Aplica lançamentos (pode envolver vários custos) — só neste viveiro
-  if (tipo === "semanal") {
+  if (tipo === "semanal" || tipo === "quinzenal") {
     await aplicarProtocolosSemanais(index);
   } else if (retro) {
     const r = await _aplicarProtocoloRacaoRetroativo(index, prot);
