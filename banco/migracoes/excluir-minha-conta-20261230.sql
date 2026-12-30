@@ -1,4 +1,7 @@
--- ESTADO: NÃO APLICADA. Escrita em 30/12/2026, esperando revisão.
+-- ESTADO: APLICADA em produção em 30/12/2026, migração excluir_minha_conta. Não reaplicar.
+-- Conferido depois: função existe, SECURITY DEFINER, search_path vazio, EXECUTE
+-- só para authenticated e service_role (anon não); recusas sem sessão,
+-- confirmação errada e usuário inexistente respondem como no ensaio.
 --
 -- O BOTÃO "EXCLUIR MINHA CONTA" NÃO FUNCIONAVA
 --
