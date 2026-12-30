@@ -1,0 +1,21 @@
+name: Validar exclusão da própria conta no PostgreSQL 17.6
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - banco/migracoes/excluir-minha-conta-20261230.sql
+      - banco/reversoes/excluir-minha-conta-20261230.sql
+      - test/postgres/excluir-minha-conta.sql
+      - test/postgres/validar-excluir-minha-conta.sh
+permissions:
+  contents: read
+jobs:
+  banco:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      # Sem rede e sem credenciais: cluster descartável dentro do contêiner.
+      - name: Recusas, atomicidade, limpeza e reversão
+        run: docker run --rm --network none --user postgres -v "$PWD:/repo:ro" -w /repo postgres:17.6 bash test/postgres/validar-excluir-minha-conta.sh

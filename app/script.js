@@ -1338,8 +1338,28 @@ function confirmarExcluirConta() {
   if (el) el.style.display = el.style.display === "none" ? "block" : "none";
 }
 
-// Exclusão da própria conta: apaga todos os dados no servidor (Edge Function
-// excluir-conta, com service role) e encerra a sessão.
+// Exclusão da própria conta: apaga todos os dados no servidor (RPC
+// excluir_minha_conta, que só apaga a conta de quem está logado) e encerra a
+// sessão. Antes chamava a Edge Function "excluir-conta", que nunca existiu no
+// Supabase: o botão sempre dava erro.
+//
+// A RPC recusa com um código no começo da mensagem; cada um vira um texto
+// que diz ao cliente o que fazer.
+const _EXCLUIR_CONTA_MOTIVOS = {
+  CONTA_BLOQUEADA: "Sua conta está bloqueada. Fale com o suporte para excluir.",
+  COBRANCA_EM_ABERTO: "Há um pagamento em andamento ou um período pago ainda valendo. Fale com o suporte para excluir a conta.",
+  ARQUIVOS: "Há arquivos na sua conta. Fale com o suporte para excluir.",
+  CONTA_ADMIN: "Contas administrativas não podem ser excluídas por aqui.",
+  CONFIRMACAO_INVALIDA: "Digite EXCLUIR no campo para confirmar.",
+  NAO_AUTENTICADO: "Sua sessão expirou. Entre de novo e tente outra vez.",
+};
+function _motivoExcluirConta(error) {
+  const msg = String(error?.message || "");
+  for (const codigo in _EXCLUIR_CONTA_MOTIVOS) {
+    if (msg.startsWith(codigo)) return _EXCLUIR_CONTA_MOTIVOS[codigo];
+  }
+  return "Não foi possível excluir a conta. Tente de novo ou fale com o suporte.";
+}
 async function excluirMinhaConta(botao) {
   if (botao && botao.disabled) return;
   const inp = document.getElementById("cfg-excluir-input");
@@ -1350,10 +1370,10 @@ async function excluirMinhaConta(botao) {
   }
   const restaurar = _travarBotao(botao, "Excluindo...");
   try {
-    const { data, error } = await supabaseClient.functions.invoke("excluir-conta", { body: {} });
-    if (error || (data && data.error)) {
-      console.log("excluir-conta:", error || data.error);
-      _toastErro("Não foi possível excluir a conta. Tente de novo ou fale com o suporte.");
+    const { error } = await supabaseClient.rpc("excluir_minha_conta", { p_confirmacao: inp.value.trim() });
+    if (error) {
+      console.log("excluir_minha_conta:", error);
+      _toastErro(_motivoExcluirConta(error));
       restaurar();
       return;
     }
